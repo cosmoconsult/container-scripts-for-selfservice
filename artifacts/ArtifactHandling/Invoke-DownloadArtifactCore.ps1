@@ -52,6 +52,7 @@ function Invoke-DownloadArtifactCore {
 
         $singleFileTargets = @{ rapidstart = ".rapidstart"; fob = ".fob" }
         $fontFileExtensions = Get-FontFileExtensions
+        $singleFileExtensions = @($singleFileTargets.Values) + @('.dll') + $fontFileExtensions
 
         $predefinedNuGetPackages = @( $allArtifacts |
             Where-Object { $_.Type -eq 'nuget' } |
@@ -204,7 +205,7 @@ function Invoke-DownloadArtifactCore {
                                 $fileType = 'app'
                                 break
                             }
-                            { $singleFileTargets.Values -contains $fileExtension -or $fileExtension -eq '.dll' -or $fontFileExtensions -contains $fileExtension } {
+                            { $singleFileExtensions -contains $fileExtension } {
                                 $fileType = 'file'
                                 break
                             }
