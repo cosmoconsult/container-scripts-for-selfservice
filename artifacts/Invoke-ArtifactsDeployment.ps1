@@ -55,9 +55,9 @@ try {
     if (-not $artifacts) {
         throw 'Manifest must contain at least one artifact'
     }
-    $unsupported = @($artifacts | Where-Object { $_.target -in @('demodata', 'ipartifact') -or $_.type -eq 'ipartifact' })
+    $unsupported = @($artifacts | Where-Object { $_.target -in @('bak', 'saasbak', 'demodata') -or $_.type -eq 'ipartifact' })
     if ($unsupported) {
-        throw "Demo data and IP artifacts require container creation and cannot be deployed into a running container: $($unsupported.name -join ', ')"
+        throw "Artifacts with targets 'bak', 'saasbak', or 'demodata', and IP artifacts (type 'ipartifact') are handled during container creation/setup, not deployment into a running container: $($unsupported.name -join ', ')"
     }
 
     $serviceTierFolder = Get-NAVServiceTierFolder

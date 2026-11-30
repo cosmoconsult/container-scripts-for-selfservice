@@ -179,4 +179,37 @@ Describe 'Invoke-ArtifactsDeployment' {
         Test-Path -LiteralPath $manifestPath | Should -BeTrue
         (Get-Content -LiteralPath $manifestPath -Raw).Trim() | Should -Be '[]'
     }
+
+    It 'rejects backup and demo-data targets before downloading' {
+        $artifacts = @(
+            @{ name = 'backup'; type = 'url'; target = 'bak'; url = 'https://example.test/backup.zip' }
+            @{ name = 'saas-backup'; type = 'url'; target = 'saasbak'; url = 'https://example.test/saas-backup.zip' }
+            @{ name = 'demo-data'; type = 'url'; target = 'demodata'; url = 'https://example.test/demo.zip' }
+        )
+
+        { Invoke-TestArtifactDeployment -Artifacts $artifacts } |
+            Should -Throw "*targets 'bak', 'saasbak', or 'demodata'*handled during container creation/setup*backup*saas-backup*demo-data*"
+        $global:artifactDeploymentDownloadCalls | Should -Be 0
+    }
+
+    It 'continues to reject the ipartifact type before downloading' {
+        $artifacts = @(
+            @{ name = 'ip-artifact'; type = 'ipartifact'; target = 'app'; url = 'https://example.test/ipartifact.zip' }
+        )
+
+        { Invoke-TestArtifactDeployment -Artifacts $artifacts } |
+            Should -Throw "*IP artifacts (type 'ipartifact')*handled during container creation/setup*ip-artifact*"
+        $global:artifactDeploymentDownloadCalls | Should -Be 0
+    }
+
+    It 'does not reject the ipartifact target by itself' {
+        $artifacts = @(
+            @{ name = 'custom-target'; type = 'url'; target = 'ipartifact'; url = 'https://example.test/custom.zip' }
+        )
+
+        Invoke-TestArtifactDeployment -Artifacts $artifacts | Out-Null
+
+        $global:artifactDeploymentDownloadCalls | Should -Be 1
+        $global:artifactDeploymentImportCalls | Should -Be 1
+    }
 }
