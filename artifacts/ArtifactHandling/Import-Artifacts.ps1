@@ -110,9 +110,10 @@ function Import-Artifacts {
                     $applicationAppInfo = Get-NAVAppInfo -Path $applicationApp.Path -ErrorAction Stop
                     $modifiedBaseAppInfo = $applicationAppInfo.Dependencies | Where-Object { $_.Publisher -eq "4PS B.V." -and $_.Name.StartsWith("4PS Construct ") }
                     if ($modifiedBaseAppInfo -is [array]) {
-                        throw "Multiple potential modified base apps found. Unable to choose."
+                        Write-Error "Multiple modified potential base apps found. Unable to choose, please adjust filter (startup scripts -> artifacts/ArtifactHandling/Import-Artifacts.ps1)"
+                        $modifiedBaseAppName = ""
                     }
-                    elseif ($modifiedBaseAppInfo) {
+                    else {
                         Write-Host "Found modified base app: $($modifiedBaseAppInfo.Name)"
                         $modifiedBaseAppName = $modifiedBaseAppInfo.Name
                     }
