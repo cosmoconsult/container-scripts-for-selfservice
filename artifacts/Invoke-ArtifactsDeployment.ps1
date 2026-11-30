@@ -3,13 +3,15 @@
     Deploys artifacts into a running container from a manifest with the same shape as the container creation artifacts.
 
     .DESCRIPTION
-    DeploymentPath must contain manifest.json in the AzureDevOpsArtifacts shape passed to new containers:
-        { "artifacts": [ <AlpacaArtifact> ], "devopsArtifacts": [ <DevOpsArtifact> ] }
-    The manifest is removed after reading; deployment status and output remain available through AsyncExec.
+    DeploymentPath must contain manifest.json as a JSON array of artifacts:
+        [ <Artifact>, ... ]
+    The API converts incoming DevOpsArtifacts to local URL artifacts before writing this manifest.
+    The manifest remains in the deployment folder after reading; deployment status and output remain available
+    through AsyncExec.
     Azure DevOps feeds use the container's AZURE_DEVOPS_EXT_PAT, NuGet packages are resolved from the container's
     configured NuGet feeds, and other files are staged in the deployment folder (e.g. uploads\) and referenced by
     local path.
-    Invalid manifests are rejected.
+    Invalid JSON and demo/IP artifacts are rejected.
     Artifacts are processed in manifest order with NuGet packages last and imported with Import-Artifacts without
     applying the startup app exclusion filter. The deployment folder is kept for traceability:
         uploads\         uploaded artifacts
@@ -37,23 +39,21 @@ $appsPath = Join-Path $DeploymentPath 'apps'
 
 try {
     $manifestJson = Get-Content -LiteralPath $manifestPath -Raw
-    Remove-Item -LiteralPath $manifestPath -Force -ErrorAction Stop
     try {
-        $manifest = ConvertFrom-Json -InputObject $manifestJson -ErrorAction Stop
+        $artifacts = @(ConvertFrom-Json -InputObject $manifestJson -ErrorAction Stop | Where-Object { $_ })
     }
     catch {
         throw 'Manifest is invalid JSON'
     }
-    $manifestArtifacts = @(@($manifest.artifacts) + @($manifest.devopsArtifacts) | Where-Object { $_ })
 
     C:\run\prompt.ps1 -silent
     Import-Module 'C:\run\PPIArtifactUtils.psd1' -Force -ErrorAction Stop
 
     # Sort NuGet packages last while keeping the original order (same as navstartArtifacts.ps1)
-    $artifacts = @($manifestArtifacts |
+    $artifacts = @($artifacts |
         Group-Object { [int]($_.type -eq 'nuget') } | Sort-Object { [int]$_.Name } | ForEach-Object { $_.Group })
     if (-not $artifacts) {
-        throw 'Manifest must contain at least one artifact in "artifacts" or "devopsArtifacts"'
+        throw 'Manifest must contain at least one artifact'
     }
     $unsupported = @($artifacts | Where-Object { $_.target -in @('demodata', 'ipartifact') -or $_.type -eq 'ipartifact' })
     if ($unsupported) {

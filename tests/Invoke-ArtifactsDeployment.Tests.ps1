@@ -90,11 +90,12 @@ BeforeAll {
     }
 
     function Invoke-TestArtifactDeployment {
-        param([hashtable]$Manifest)
+        param([object[]]$Artifacts)
 
         $deploymentRoot = Join-Path $TestDrive ([guid]::NewGuid().ToString())
         New-Item -ItemType Directory -Path $deploymentRoot | Out-Null
-        $Manifest | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $deploymentRoot 'manifest.json')
+        $global:artifactDeploymentRoot = $deploymentRoot
+        ConvertTo-Json -InputObject $Artifacts -Depth 20 | Set-Content -LiteralPath (Join-Path $deploymentRoot 'manifest.json')
         $ErrorActionPreference = 'Continue'
         & ([scriptblock]::Create($script:deploymentScript)) -DeploymentPath $deploymentRoot
     }
@@ -116,62 +117,66 @@ Describe 'Invoke-ArtifactsDeployment' {
     }
 
     It 'downloads the manifest artifacts in one pipeline with NuGet last and the shared general-folder layout' {
-        $manifest = @{
-            artifacts = @(
-                @{ name = 'first-app'; type = 'url'; target = 'app'; url = 'https://example.test/first.app' }
-                @{ name = 'first-nuget'; type = 'nuget'; target = 'app' }
-                @{ name = 'font'; type = 'url'; target = 'fonts'; url = 'https://example.test/font.zip' }
-                @{ name = 'second-nuget'; type = 'nuget'; target = 'app' }
-            )
-            devopsArtifacts = @(
-                @{ name = 'devops-addin'; type = 'upack'; target = 'dll' }
-            )
-        }
+        $artifacts = @(
+            @{ name = 'first-app'; type = 'url'; target = 'app'; url = 'https://example.test/first.app' }
+            @{ name = 'first-nuget'; type = 'nuget'; target = 'app' }
+            @{ name = 'font'; type = 'url'; target = 'fonts'; url = 'https://example.test/font.zip' }
+            @{ name = 'second-nuget'; type = 'nuget'; target = 'app' }
+        )
 
-        Invoke-TestArtifactDeployment -Manifest $manifest | Out-Null
+        Invoke-TestArtifactDeployment -Artifacts $artifacts | Out-Null
 
         $global:artifactDeploymentDownloadCalls | Should -Be 1
+        (Get-Content -LiteralPath (Join-Path $global:artifactDeploymentRoot 'manifest.json') -Raw).TrimStart().StartsWith('[') |
+            Should -BeTrue
         @($global:artifactDeploymentDownloadItems | ForEach-Object name) | Should -Be @(
-            'first-app', 'font', 'devops-addin', 'first-nuget', 'second-nuget'
+            'first-app', 'font', 'first-nuget', 'second-nuget'
         )
         @($global:artifactDeploymentDownloadOptions.AllArtifacts | ForEach-Object name) | Should -Be @(
-            'first-app', 'font', 'devops-addin', 'first-nuget', 'second-nuget'
+            'first-app', 'font', 'first-nuget', 'second-nuget'
         )
         $global:artifactDeploymentDownloadOptions.GroupByDependency | Should -BeTrue
         $global:artifactDeploymentResolvedNames | Should -Be @(
-            'first-app', 'font', 'devops-addin', 'first-nuget', 'second-nuget'
+            'first-app', 'font', 'first-nuget', 'second-nuget'
         )
         $global:artifactDeploymentImportCalls | Should -Be 1
         $global:artifactDeploymentImportFontsFromPath | Should -BeTrue
     }
 
     It 'enables artifact-path font discovery for a mixed ZIP without a font target' {
-        $manifest = @{
-            artifacts = @(
-                @{ name = 'mixed-archive'; type = 'url'; target = 'app'; url = 'https://example.test/mixed.zip' }
-            )
-            devopsArtifacts = @()
-        }
+        $artifacts = @(
+            @{ name = 'mixed-archive'; type = 'url'; target = 'app'; url = 'https://example.test/mixed.zip' }
+        )
 
-        Invoke-TestArtifactDeployment -Manifest $manifest | Out-Null
+        Invoke-TestArtifactDeployment -Artifacts $artifacts | Out-Null
 
         $global:artifactDeploymentImportCalls | Should -Be 1
         $global:artifactDeploymentImportFontsFromPath | Should -BeTrue
         $global:artifactDeploymentSkipSharedFontImport | Should -BeTrue
+        $manifestPath = Join-Path $global:artifactDeploymentRoot 'manifest.json'
+        Test-Path -LiteralPath $manifestPath | Should -BeTrue
+        (Get-Content -LiteralPath $manifestPath -Raw).TrimStart().StartsWith('[') | Should -BeTrue
     }
 
     It 'uses ErrorAction Stop alone to fail deployment on import errors' {
         $global:artifactDeploymentImportError = 'App import failed'
-        $manifest = @{
-            artifacts = @(
-                @{ name = 'first-app'; type = 'url'; target = 'app'; url = 'https://example.test/first.app' }
-            )
-            devopsArtifacts = @()
-        }
+        $artifacts = @(
+            @{ name = 'first-app'; type = 'url'; target = 'app'; url = 'https://example.test/first.app' }
+        )
 
-        { Invoke-TestArtifactDeployment -Manifest $manifest } | Should -Throw '*App import failed*'
+        { Invoke-TestArtifactDeployment -Artifacts $artifacts } | Should -Throw '*App import failed*'
         $global:artifactDeploymentImportCalls | Should -Be 1
         $global:artifactDeploymentThrowErrors | Should -BeFalse
         $global:artifactDeploymentErrorAction | Should -Be ([System.Management.Automation.ActionPreference]::Stop)
+    }
+
+    It 'handles an empty JSON array without collapsing the empty result' {
+        $artifacts = @()
+
+        { Invoke-TestArtifactDeployment -Artifacts $artifacts } | Should -Throw '*at least one artifact*'
+        $global:artifactDeploymentDownloadCalls | Should -Be 0
+        $manifestPath = Join-Path $global:artifactDeploymentRoot 'manifest.json'
+        Test-Path -LiteralPath $manifestPath | Should -BeTrue
+        (Get-Content -LiteralPath $manifestPath -Raw).Trim() | Should -Be '[]'
     }
 }
