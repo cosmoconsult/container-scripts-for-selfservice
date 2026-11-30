@@ -31,6 +31,17 @@ BeforeAll {
         return $Artifacts
     }
 
+    function global:Get-NAVAppInfo {
+        [CmdletBinding()]
+        param (
+            [string]$ServerInstance,
+            [string]$Tenant,
+            [switch]$TenantSpecificProperties
+        )
+        $global:artifactDeploymentNavAppInfoCalls++
+        return $global:artifactDeploymentNavAppInfos
+    }
+
     function global:Get-NAVServiceTierFolder {
         'C:\service'
     }
@@ -46,7 +57,8 @@ BeforeAll {
             [string]$ServiceTierFolder,
             [switch]$SkipServiceRestartCheck,
             [switch]$ThrowOnError,
-            [switch]$ValidateArtifact
+            [switch]$ValidateArtifact,
+            [object[]]$InstalledAppInfos
         )
         begin {
             $global:artifactDeploymentDownloadCalls++
@@ -55,6 +67,7 @@ BeforeAll {
                 AllArtifacts = $AllArtifacts
                 Destination = $Destination
                 GroupByDependency = $GroupByDependency
+                InstalledAppInfos = $InstalledAppInfos
             }
         }
         process {
@@ -90,14 +103,17 @@ BeforeAll {
     }
 
     function Invoke-TestArtifactDeployment {
-        param([object[]]$Artifacts)
+        param(
+            [object[]]$Artifacts,
+            [switch]$ConsiderInstalledApps
+        )
 
         $deploymentRoot = Join-Path $TestDrive ([guid]::NewGuid().ToString())
         New-Item -ItemType Directory -Path $deploymentRoot | Out-Null
         $global:artifactDeploymentRoot = $deploymentRoot
         ConvertTo-Json -InputObject $Artifacts -Depth 20 | Set-Content -LiteralPath (Join-Path $deploymentRoot 'manifest.json')
         $ErrorActionPreference = 'Continue'
-        & ([scriptblock]::Create($script:deploymentScript)) -DeploymentPath $deploymentRoot
+        & ([scriptblock]::Create($script:deploymentScript)) -DeploymentPath $deploymentRoot -ConsiderInstalledApps:$ConsiderInstalledApps
     }
 }
 
@@ -114,6 +130,8 @@ Describe 'Invoke-ArtifactsDeployment' {
         $global:artifactDeploymentDownloadItems = @()
         $global:artifactDeploymentDownloadOptions = $null
         $global:artifactDeploymentResolvedNames = @()
+        $global:artifactDeploymentNavAppInfoCalls = 0
+        $global:artifactDeploymentNavAppInfos = @()
     }
 
     It 'downloads the manifest artifacts in one pipeline with NuGet last and the shared general-folder layout' {
@@ -141,6 +159,8 @@ Describe 'Invoke-ArtifactsDeployment' {
         )
         $global:artifactDeploymentImportCalls | Should -Be 1
         $global:artifactDeploymentImportFontsFromPath | Should -BeTrue
+        $global:artifactDeploymentNavAppInfoCalls | Should -Be 0
+        $global:artifactDeploymentDownloadOptions.InstalledAppInfos | Should -BeNullOrEmpty
     }
 
     It 'enables artifact-path font discovery for a mixed ZIP without a font target' {
@@ -200,6 +220,36 @@ Describe 'Invoke-ArtifactsDeployment' {
         { Invoke-TestArtifactDeployment -Artifacts $artifacts } |
             Should -Throw "*IP artifacts (type 'ipartifact')*handled during container creation/setup*ip-artifact*"
         $global:artifactDeploymentDownloadCalls | Should -Be 0
+    }
+
+    It 'passes only installed native NAV AppInfos when ConsiderInstalledApps is enabled' {
+        $installedApp = [pscustomobject]@{
+            Name      = 'Contoso App'
+            Publisher = 'Contoso'
+            AppId     = [guid]'9b14d0b1-9e97-4ca7-9c71-cc4ce5135531'
+            Version   = [version]'1.2.3.4'
+            IsInstalled = $true
+        }
+        $notInstalledApp = [pscustomobject]@{
+            Name      = 'Uninstalled App'
+            Publisher = 'Contoso'
+            AppId     = [guid]'cd44bb17-d512-43c8-9136-a6b8bd04c64f'
+            Version   = [version]'1.0.0.0'
+            IsInstalled = $false
+        }
+        $global:artifactDeploymentNavAppInfos = @($installedApp, $notInstalledApp)
+        $artifacts = @(
+            @{ name = 'package'; type = 'nuget'; target = 'app'; version = 'Any' }
+        )
+
+        Invoke-TestArtifactDeployment -Artifacts $artifacts -ConsiderInstalledApps | Out-Null
+
+        $global:artifactDeploymentNavAppInfoCalls | Should -Be 1
+        @($global:artifactDeploymentDownloadOptions.InstalledAppInfos).Count | Should -Be 1
+        [object]::ReferenceEquals($global:artifactDeploymentDownloadOptions.InstalledAppInfos[0], $installedApp) |
+            Should -BeTrue
+        $global:artifactDeploymentDownloadOptions.InstalledAppInfos[0].PSObject.Properties['Package'] |
+            Should -BeNullOrEmpty
     }
 
     It 'does not reject the ipartifact target by itself' {

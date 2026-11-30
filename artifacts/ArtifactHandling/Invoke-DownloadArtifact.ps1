@@ -31,7 +31,7 @@ function Invoke-DownloadArtifact {
         [string]  $ServiceTierFolder,
         [int]     $FolderIdx         = 0,
         [int]     $Retries           = 3,
-        [PSCustomObject[]]$InstalledPackages = @(),
+        [object[]]$InstalledAppInfos = @(),
         [switch]$ValidateArtifact,
 
         # Control Parameters
@@ -100,7 +100,7 @@ function Invoke-DownloadArtifact {
             ServiceTierFolder = $ServiceTierFolder
             FolderIdx = $FolderIdx
             Retries = $Retries
-            InstalledPackages = $InstalledPackages
+            InstalledAppInfos = $InstalledAppInfos
             SkipServiceRestartCheck = $SkipServiceRestartCheck
             ThrowOnError = $ThrowOnError
             ValidateArtifact = $ValidateArtifact

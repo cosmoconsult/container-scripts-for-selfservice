@@ -32,7 +32,7 @@ function Invoke-DownloadArtifactCore {
         [int]     $folderIdx,
         [ValidateRange(0, [int]::MaxValue)]
         [int]     $retries,
-        [PSCustomObject[]]$installedPackages = @(),
+        [object[]]$installedAppInfos = @(),
         [switch]$ValidateArtifact,
         [switch]$SkipServiceRestartCheck,
         [switch]$ThrowOnError
@@ -295,7 +295,7 @@ function Invoke-DownloadArtifactCore {
                             Package            = $name
                             Version            = $version
                             InstalledAppsPath  = $folder -replace "[\/\\]$folderSuffix`$" # Isolate general and dependent-on folders
-                            InstalledPackages  = $installedPackages
+                            InstalledAppInfos = $installedAppInfos
                             ServiceTierFolder  = $serviceTierFolder
                             PredefinedPackages = $predefinedNuGetPackages
                             Retries            = $retries

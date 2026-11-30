@@ -78,17 +78,8 @@ try {
         Initialize-NuGetFeeds
         $artifacts = @(Resolve-NuGetArtifactsFromLocalAppFiles -Artifacts $artifacts -ServiceTierFolder $serviceTierFolder)
         if ($ConsiderInstalledApps) {
-            $downloadParameters.InstalledPackages = @(Get-NAVAppInfo -ServerInstance BC -Tenant default -TenantSpecificProperties -ErrorAction Stop |
-                Where-Object { $_.IsInstalled } |
-                ForEach-Object {
-                    [PSCustomObject]@{
-                        Package   = '{0}.{1}.{2}' -f $_.Publisher, $_.Name, $_.AppId -replace ' '
-                        Name      = [string]$_.Name
-                        Publisher = [string]$_.Publisher
-                        Id        = [string]$_.AppId
-                        Version   = [string]$_.Version
-                    }
-                })
+            $downloadParameters.InstalledAppInfos = @(Get-NAVAppInfo -ServerInstance BC -Tenant default -TenantSpecificProperties -ErrorAction Stop |
+                Where-Object { $_.IsInstalled })
         }
     }
     $downloadParameters.AllArtifacts = $artifacts

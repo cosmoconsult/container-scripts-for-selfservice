@@ -9,7 +9,7 @@ function Invoke-NuGetPackageDownload() {
         [string]$Package,
         [string]$Version,
         [string]$InstalledAppsPath,
-        [PSCustomObject[]]$InstalledPackages = @(),
+        [object[]]$InstalledAppInfos = @(),
         [string]$ServiceTierFolder,
         [PSCustomObject[]]$PredefinedPackages = @(),
         [ValidateRange(0, [int]::MaxValue)]
@@ -75,9 +75,18 @@ function Invoke-NuGetPackageDownload() {
         }
 
         $installedAppSources = @{}
-        if ($InstalledPackages) {
+        $installedAppCandidates = @($InstalledAppInfos | ForEach-Object {
+            [PSCustomObject]@{
+                Package   = '{0}.{1}.{2}' -f $_.Publisher, $_.Name, $_.AppId -replace ' '
+                Name      = [string]$_.Name
+                Publisher = [string]$_.Publisher
+                Id        = [string]$_.AppId
+                Version   = [string]$_.Version
+            }
+        })
+        if ($installedAppCandidates) {
             Write-Host "Collecting installed packages (only highest version per app id)"
-            foreach ($installedPackage in $InstalledPackages) {
+            foreach ($installedPackage in $installedAppCandidates) {
                 if ($installedAppsHash.ContainsKey($installedPackage.Id) -and
                     [Version]$installedPackage.Version -le [Version]$installedAppsHash[$installedPackage.Id].Version) {
                     continue
