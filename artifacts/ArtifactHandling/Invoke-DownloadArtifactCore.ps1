@@ -72,16 +72,8 @@ function Invoke-DownloadArtifactCore {
             Add-Type -AssemblyName System.IO.Compression.FileSystem
             $archive = [System.IO.Compression.ZipFile]::OpenRead($Path)
             try {
-                if ($archive.Entries.Count -gt 1000) {
-                    throw 'ZIP contains more than 1000 entries'
-                }
-                [long]$expandedSize = 0
                 $destinationRoot = Join-Path ([System.IO.Path]::GetFullPath($DestinationPath)) ''
                 foreach ($entry in $archive.Entries) {
-                    $expandedSize += $entry.Length
-                    if ($expandedSize -gt 1GB) {
-                        throw 'ZIP expands beyond the 1 GB limit'
-                    }
                     $entryPath = [System.IO.Path]::GetFullPath((Join-Path $DestinationPath $entry.FullName))
                     if (-not $entryPath.StartsWith($destinationRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
                         throw "ZIP entry '$($entry.FullName)' is outside the destination directory"
