@@ -33,6 +33,7 @@ function Import-Artifacts {
         [string]$DevEndpointPassword = "",
         [switch]$SkipServiceRestartCheck,
         [switch]$SkipSharedFontImport,
+        [switch]$ImportFontsFromPath,
         [bool]$ThrowErrors = $false
     )
     
@@ -200,8 +201,8 @@ function Import-Artifacts {
         # Import Fonts
         $items = @()
         if (-not $SkipFontImport) {
-            # Mixed archives can contain fonts alongside other artifacts.
-            $fontPaths = @($Path)
+            $fontPaths = @()
+            if ($ImportFontsFromPath) { $fontPaths += $Path }
             if (-not $SkipSharedFontImport) { $fontPaths += 'c:/fonts' }
             $fontPaths = @($fontPaths | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique)
             if ($fontPaths) {

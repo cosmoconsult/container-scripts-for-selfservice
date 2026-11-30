@@ -111,6 +111,7 @@ try {
             -Scope $DeployScope `
             -SyncMode $SyncMode `
             -ExcludeApps $false `
+            -ImportFontsFromPath `
             -SkipSharedFontImport:(-not $importFonts) `
             -ErrorAction Stop `
             -SkipServiceRestartCheck `

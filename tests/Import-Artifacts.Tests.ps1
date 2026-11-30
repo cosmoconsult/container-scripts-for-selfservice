@@ -47,6 +47,7 @@ BeforeAll {
             [string]$Tenant,
             [object]$telemetryClient
         )
+        $global:importArtifactsFontPaths += $Path
         $global:importArtifactsFontImportCalls++
     }
 
@@ -75,6 +76,8 @@ Describe 'Import-Artifacts error contract' {
     BeforeEach {
         $global:importArtifactsAppFailure = 'App import failed'
         $global:importArtifactsFontImportCalls = 0
+        $global:importArtifactsFontPaths = @()
+        Mock Get-ChildItem -ParameterFilter { $Path -eq 'C:\run\my\apps' } {}
     }
 
     It 'throws a nested non-terminating import error when ThrowErrors is enabled' {
@@ -97,11 +100,30 @@ Describe 'Import-Artifacts error contract' {
         $global:importArtifactsFontImportCalls | Should -Be 0
     }
 
-    It 'preserves startup continuation with SilentlyContinue' {
+    It 'preserves startup continuation and does not import fonts from the artifact path by default' {
         $path = New-ImportArtifactsFixture
 
-        Import-Artifacts -Path $path -NavServiceName 'BC' -ErrorAction SilentlyContinue
+        Import-Artifacts -Path $path -NavServiceName 'BC' -ErrorAction SilentlyContinue -SkipSharedFontImport
+
+        $global:importArtifactsFontImportCalls | Should -Be 0
+    }
+
+    It 'imports fonts from the artifact path when explicitly enabled' {
+        $path = New-ImportArtifactsFixture
+        $global:importArtifactsAppFailure = $null
+
+        Import-Artifacts -Path $path -NavServiceName 'BC' -ErrorAction SilentlyContinue -SkipSharedFontImport -ImportFontsFromPath
 
         $global:importArtifactsFontImportCalls | Should -Be 1
+        $global:importArtifactsFontPaths | Should -Contain (Join-Path $path 'font.ttf')
+    }
+
+    It 'keeps SkipFontImport as the overall font-import switch' {
+        $path = New-ImportArtifactsFixture
+        $global:importArtifactsAppFailure = $null
+
+        Import-Artifacts -Path $path -NavServiceName 'BC' -ErrorAction SilentlyContinue -SkipFontImport $true -ImportFontsFromPath
+
+        $global:importArtifactsFontImportCalls | Should -Be 0
     }
 }

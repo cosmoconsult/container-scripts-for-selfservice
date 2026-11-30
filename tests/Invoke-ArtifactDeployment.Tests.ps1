@@ -72,6 +72,7 @@ BeforeAll {
             [string]$SyncMode,
             [bool]$ExcludeApps,
             [bool]$ThrowErrors,
+            [switch]$ImportFontsFromPath,
             [switch]$SkipSharedFontImport,
             [switch]$SkipServiceRestartCheck,
             [string]$DevEndpointUrl,
@@ -81,6 +82,8 @@ BeforeAll {
         $global:artifactDeploymentImportCalls++
         $global:artifactDeploymentThrowErrors = $ThrowErrors
         $global:artifactDeploymentErrorAction = $ErrorActionPreference
+        $global:artifactDeploymentImportFontsFromPath = $ImportFontsFromPath
+        $global:artifactDeploymentSkipSharedFontImport = $SkipSharedFontImport
         if ($global:artifactDeploymentImportError) {
             Write-Error $global:artifactDeploymentImportError
         }
@@ -103,6 +106,8 @@ Describe 'Invoke-ArtifactDeployment' {
         $global:artifactDeploymentDownloadCalls = 0
         $global:artifactDeploymentImportCalls = 0
         $global:artifactDeploymentThrowErrors = $false
+        $global:artifactDeploymentImportFontsFromPath = $false
+        $global:artifactDeploymentSkipSharedFontImport = $false
         $global:artifactDeploymentErrorAction = $null
         $global:artifactDeploymentImportError = $null
         $global:artifactDeploymentDownloadItems = @()
@@ -137,6 +142,22 @@ Describe 'Invoke-ArtifactDeployment' {
             'first-app', 'font', 'devops-addin', 'first-nuget', 'second-nuget'
         )
         $global:artifactDeploymentImportCalls | Should -Be 1
+        $global:artifactDeploymentImportFontsFromPath | Should -BeTrue
+    }
+
+    It 'enables artifact-path font discovery for a mixed ZIP without a font target' {
+        $manifest = @{
+            artifacts = @(
+                @{ name = 'mixed-archive'; type = 'url'; target = 'app'; url = 'https://example.test/mixed.zip' }
+            )
+            devopsArtifacts = @()
+        }
+
+        Invoke-TestArtifactDeployment -Manifest $manifest | Out-Null
+
+        $global:artifactDeploymentImportCalls | Should -Be 1
+        $global:artifactDeploymentImportFontsFromPath | Should -BeTrue
+        $global:artifactDeploymentSkipSharedFontImport | Should -BeTrue
     }
 
     It 'uses ErrorAction Stop alone to fail deployment on import errors' {
