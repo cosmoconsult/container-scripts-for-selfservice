@@ -41,8 +41,13 @@ foreach ($account in $accounts) {
     }
 
     # Check if account already exists
-    $BcUser = Get-NAVServerUser -ServerInstance $ServerInstance -tenant $tenantId | Where-Object { $_.UserName -ieq $shortenedAccount -or $_.UserName -like "$($shortenedAccount)@*" }
+    $BcUsers = @(Get-NAVServerUser -ServerInstance $ServerInstance -tenant $tenantId | Where-Object { $_.UserName -ieq $shortenedAccount -or $_.UserName -ieq $account })
+    if ($BcUsers.Count -gt 1) {
+        throw "Multiple Business Central users match account '$account'."
+    }
+    $BcUser = $BcUsers | Select-Object -First 1
     if($BcUser) {
+        $userNameToSet = $BcUser.UserName
         if ($BcUser.State -eq "Disabled") {
             '  User {0} already exists in the database, but is disabled.' -f $userNameToSet | Write-Host 
 
@@ -95,7 +100,7 @@ foreach ($account in $accounts) {
     }
     if (-not [string]::IsNullOrEmpty($env:enablePremium) -and $($env:enablePremium).ToLower() -eq "true") {
         if(-not $BcUser){
-            $BcUser = Get-NAVServerUser -ServerInstance $ServerInstance -tenant $tenantId | Where-Object { $_.UserName -ieq $shortenedAccount -or $_.UserName -like "$($shortenedAccount)@*" }
+            $BcUser = Get-NAVServerUser -ServerInstance $ServerInstance -tenant $tenantId | Where-Object { $_.UserName -ieq $userNameToSet } | Select-Object -First 1
         }
         Invoke-AssignPremiumPlanToUser -Tenant $tenantId -BcUser $BcUser
     }
