@@ -1,4 +1,5 @@
 BeforeAll {
+    $script:convertFromJsonCommand = Get-Command ConvertFrom-Json
     $script:deploymentPath = Join-Path $PSScriptRoot '../artifacts/Invoke-ArtifactsDeployment.ps1'
     $script:deploymentScript = Get-Content -LiteralPath $script:deploymentPath -Raw
     $script:deploymentScript = $script:deploymentScript.
@@ -168,6 +169,27 @@ Describe 'Invoke-ArtifactsDeployment' {
         $global:artifactDeploymentImportFontsFromPath | Should -BeTrue
         $global:artifactDeploymentNavAppInfoCalls | Should -Be 0
         $global:artifactDeploymentDownloadOptions.InstalledAppInfos | Should -BeNullOrEmpty
+    }
+
+    It 'enumerates a manifest array when ConvertFrom-Json returns it as a single pipeline object' {
+        Mock ConvertFrom-Json {
+            param($InputObject)
+            ,@(& $script:convertFromJsonCommand -InputObject $InputObject)
+        }
+        $artifacts = @(
+            @{ name = 'first-nuget'; type = 'nuget'; target = 'app' }
+            @{ name = 'first-app'; type = 'url'; target = 'app'; url = 'https://example.test/first.app' }
+            @{ name = 'second-nuget'; type = 'nuget'; target = 'app' }
+            @{ name = 'second-app'; type = 'url'; target = 'app'; url = 'https://example.test/second.app' }
+        )
+
+        Invoke-TestArtifactDeployment -Artifacts $artifacts | Out-Null
+
+        @($global:artifactDeploymentDownloadItems | ForEach-Object name) | Should -Be @(
+            'first-app', 'second-app', 'first-nuget', 'second-nuget'
+        )
+        @($global:artifactDeploymentDownloadOptions.AllArtifacts).Count | Should -Be 4
+        $global:artifactDeploymentImportCalls | Should -Be 1
     }
 
     It 'enables artifact-path font discovery for a mixed ZIP without a font target' {

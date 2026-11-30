@@ -40,7 +40,7 @@ $appsPath = Join-Path $DeploymentPath 'apps'
 try {
     $manifestJson = Get-Content -LiteralPath $manifestPath -Raw
     try {
-        $artifacts = @(ConvertFrom-Json -InputObject $manifestJson -ErrorAction Stop | Where-Object { $_ })
+        $artifacts = @((ConvertFrom-Json -InputObject $manifestJson -ErrorAction Stop) | Where-Object { $_ })
     }
     catch {
         throw 'Manifest is invalid JSON'
@@ -87,6 +87,7 @@ try {
 
     New-Item -Path $appsPath -ItemType Directory -Force | Out-Null
     $importFonts = [bool]($artifacts | Where-Object { $_.target -in @('font', 'fonts') })
+    # Include the general folder in the artifact search depth.
     Import-Artifacts `
         -Path $appsPath `
         -NavServiceName 'MicrosoftDynamicsNavServer$BC' `
@@ -96,7 +97,7 @@ try {
         -ExcludeApps $false `
         -ImportFontsFromPath `
         -SkipSharedFontImport:(-not $importFonts) `
-        -MaxDepth 5 ` # Include the general folder in the artifact search depth.
+        -MaxDepth 5 `
         -ErrorAction Stop `
         -SkipServiceRestartCheck `
         -DevEndpointUrl $DevEndpointUrl `
