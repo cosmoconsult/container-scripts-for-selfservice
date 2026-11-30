@@ -86,31 +86,22 @@ try {
     $artifacts | Invoke-DownloadArtifact @downloadParameters
 
     New-Item -Path $appsPath -ItemType Directory -Force | Out-Null
-    $importPaths = @(Get-ChildItem -LiteralPath $appsPath -Directory |
-        Where-Object Name -Match '^(general|dependent-on-.+)$' |
-        Sort-Object { $_.Name -ne 'general' }, Name |
-        ForEach-Object FullName)
-    if (-not $importPaths) {
-        $importPaths = @($appsPath) # e.g. only fonts, which are downloaded to c:\fonts
-    }
     $importFonts = [bool]($artifacts | Where-Object { $_.target -in @('font', 'fonts') })
-    foreach ($importPath in $importPaths) {
-        Import-Artifacts `
-            -Path $importPath `
-            -NavServiceName 'MicrosoftDynamicsNavServer$BC' `
-            -ServerInstance BC `
-            -Scope $DeployScope `
-            -SyncMode $SyncMode `
-            -ExcludeApps $false `
-            -ImportFontsFromPath `
-            -SkipSharedFontImport:(-not $importFonts) `
-            -ErrorAction Stop `
-            -SkipServiceRestartCheck `
-            -DevEndpointUrl $DevEndpointUrl `
-            -DevEndpointUser $DevEndpointUser `
-            -DevEndpointPassword $DevEndpointPassword
-        $importFonts = $false
-    }
+    Import-Artifacts `
+        -Path $appsPath `
+        -NavServiceName 'MicrosoftDynamicsNavServer$BC' `
+        -ServerInstance BC `
+        -Scope $DeployScope `
+        -SyncMode $SyncMode `
+        -ExcludeApps $false `
+        -ImportFontsFromPath `
+        -SkipSharedFontImport:(-not $importFonts) `
+        -MaxDepth 5 ` # Include the general folder in the artifact search depth.
+        -ErrorAction Stop `
+        -SkipServiceRestartCheck `
+        -DevEndpointUrl $DevEndpointUrl `
+        -DevEndpointUser $DevEndpointUser `
+        -DevEndpointPassword $DevEndpointPassword
 
     Write-Host 'Artifact import finished'
 }

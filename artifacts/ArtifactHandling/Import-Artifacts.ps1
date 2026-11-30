@@ -34,6 +34,8 @@ function Import-Artifacts {
         [switch]$SkipServiceRestartCheck,
         [switch]$SkipSharedFontImport,
         [switch]$ImportFontsFromPath,
+        [ValidateRange(1, [int]::MaxValue)]
+        [int]$MaxDepth = 4,
         [bool]$ThrowErrors = $false
     )
     
@@ -49,7 +51,7 @@ function Import-Artifacts {
     }
     
     process {
-        $maxDepth = 4 # max recurse folder depth for searching Apps, FOBs, RIMs, ...
+        $maxDepth = $MaxDepth # max recurse folder depth for searching Apps, FOBs, RIMs, ...
 
         if (!$ExcludeApps) {
             $AppExcludeExpr = ""

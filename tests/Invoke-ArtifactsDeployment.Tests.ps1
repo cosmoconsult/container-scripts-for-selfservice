@@ -81,6 +81,7 @@ BeforeAll {
             [string]$Path,
             [string]$NavServiceName,
             [string]$ServerInstance,
+            [int]$MaxDepth,
             [string]$Scope,
             [string]$SyncMode,
             [bool]$ExcludeApps,
@@ -93,6 +94,8 @@ BeforeAll {
             [string]$DevEndpointPassword
         )
         $global:artifactDeploymentImportCalls++
+        $global:artifactDeploymentImportPath = $Path
+        $global:artifactDeploymentImportMaxDepth = $MaxDepth
         $global:artifactDeploymentThrowErrors = $ThrowErrors
         $global:artifactDeploymentErrorAction = $ErrorActionPreference
         $global:artifactDeploymentImportFontsFromPath = $ImportFontsFromPath
@@ -122,6 +125,8 @@ Describe 'Invoke-ArtifactsDeployment' {
         $global:artifactDeploymentEnvironmentCalls = 0
         $global:artifactDeploymentDownloadCalls = 0
         $global:artifactDeploymentImportCalls = 0
+        $global:artifactDeploymentImportPath = $null
+        $global:artifactDeploymentImportMaxDepth = 0
         $global:artifactDeploymentThrowErrors = $false
         $global:artifactDeploymentImportFontsFromPath = $false
         $global:artifactDeploymentSkipSharedFontImport = $false
@@ -158,6 +163,8 @@ Describe 'Invoke-ArtifactsDeployment' {
             'first-app', 'font', 'first-nuget', 'second-nuget'
         )
         $global:artifactDeploymentImportCalls | Should -Be 1
+        $global:artifactDeploymentImportPath | Should -Be (Join-Path $global:artifactDeploymentRoot 'apps')
+        $global:artifactDeploymentImportMaxDepth | Should -Be 5
         $global:artifactDeploymentImportFontsFromPath | Should -BeTrue
         $global:artifactDeploymentNavAppInfoCalls | Should -Be 0
         $global:artifactDeploymentDownloadOptions.InstalledAppInfos | Should -BeNullOrEmpty
@@ -176,6 +183,21 @@ Describe 'Invoke-ArtifactsDeployment' {
         $manifestPath = Join-Path $global:artifactDeploymentRoot 'manifest.json'
         Test-Path -LiteralPath $manifestPath | Should -BeTrue
         (Get-Content -LiteralPath $manifestPath -Raw).TrimStart().StartsWith('[') | Should -BeTrue
+    }
+
+    It 'imports font-only deployments once from the apps root and still scans shared fonts' {
+        $artifacts = @(
+            @{ name = 'font'; type = 'url'; target = 'fonts'; url = 'https://example.test/font.zip' }
+        )
+
+        Invoke-TestArtifactDeployment -Artifacts $artifacts | Out-Null
+
+        $global:artifactDeploymentImportCalls | Should -Be 1
+        $global:artifactDeploymentImportPath | Should -Be (Join-Path $global:artifactDeploymentRoot 'apps')
+        Test-Path -LiteralPath $global:artifactDeploymentImportPath | Should -BeTrue
+        $global:artifactDeploymentImportMaxDepth | Should -Be 5
+        $global:artifactDeploymentImportFontsFromPath | Should -BeTrue
+        $global:artifactDeploymentSkipSharedFontImport | Should -BeFalse
     }
 
     It 'uses ErrorAction Stop alone to fail deployment on import errors' {

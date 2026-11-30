@@ -13,6 +13,7 @@ BeforeAll {
     function global:Get-AppFilesSortedByDependencies {
         [CmdletBinding()]
         param([string]$Path, [int]$Depth, [string]$Filter, [string]$ExcludeExpr)
+        $global:importArtifactsAppSearch = @{ Path = $Path; Depth = $Depth }
         $global:importArtifactsApps
     }
 
@@ -33,10 +34,37 @@ BeforeAll {
             [switch]$SkipServiceRestartCheck
         )
         process {
+            $global:importArtifactsAppPaths += $App.Path
             if ($global:importArtifactsAppFailure) {
                 Write-Error $global:importArtifactsAppFailure
             }
         }
+    }
+
+    function global:Import-FobArtifact {
+        [CmdletBinding()]
+        param(
+            [Parameter(ValueFromPipeline)][object]$InputObject,
+            [string]$NavServiceName,
+            [string]$ServerInstance,
+            [string]$Tenant,
+            [string]$DatabaseServer,
+            [object]$telemetryClient,
+            [switch]$SkipServiceRestartCheck
+        )
+        process { $global:importArtifactsFobPaths += $InputObject.FullName }
+    }
+
+    function global:Import-RIMArtifact {
+        [CmdletBinding()]
+        param(
+            [Parameter(ValueFromPipeline)][object]$InputObject,
+            [string]$ServerInstance,
+            [string]$Tenant,
+            [object]$telemetryClient,
+            [switch]$SkipServiceRestartCheck
+        )
+        process { $global:importArtifactsRimPaths += $InputObject.FullName }
     }
 
     function global:Import-Fonts {
@@ -76,6 +104,10 @@ BeforeAll {
 Describe 'Import-Artifacts error contract' {
     BeforeEach {
         $global:importArtifactsAppFailure = 'App import failed'
+        $global:importArtifactsAppSearch = $null
+        $global:importArtifactsAppPaths = @()
+        $global:importArtifactsFobPaths = @()
+        $global:importArtifactsRimPaths = @()
         $global:importArtifactsFontImportCalls = 0
         $global:importArtifactsFontPaths = @()
         Mock Get-ChildItem -ParameterFilter { $Path -eq 'C:\run\my\apps' } {}
@@ -121,6 +153,7 @@ Describe 'Import-Artifacts error contract' {
 
         $global:importArtifactsFontImportCalls | Should -Be 1
         $global:importArtifactsFontPaths | Should -Contain (Join-Path $path 'font.ttf')
+        $global:importArtifactsAppSearch.Depth | Should -Be 4
     }
 
     It 'keeps SkipFontImport as the overall font-import switch' {
@@ -130,5 +163,40 @@ Describe 'Import-Artifacts error contract' {
         Import-Artifacts -Path $path -NavServiceName 'BC' -ErrorAction SilentlyContinue -SkipFontImport $true -ImportFontsFromPath
 
         $global:importArtifactsFontImportCalls | Should -Be 0
+    }
+
+    It 'finds grouped nested app, FOB, RapidStart, and font files within the configured maximum depth' {
+        $path = Join-Path $TestDrive ([guid]::NewGuid().ToString())
+        $nestedPath = Join-Path $path 'general/001/nested/one/two'
+        New-Item -ItemType Directory -Path $nestedPath -Force | Out-Null
+        $appPath = Join-Path $nestedPath 'app.app'
+        $fobPath = Join-Path $nestedPath 'data.fob'
+        $rimPath = Join-Path $nestedPath 'data.rapidstart'
+        $fontPath = Join-Path $nestedPath 'font.ttf'
+        Set-Content -LiteralPath $appPath -Value 'app'
+        Set-Content -LiteralPath $fobPath -Value 'fob'
+        Set-Content -LiteralPath $rimPath -Value 'rapidstart'
+        Set-Content -LiteralPath $fontPath -Value 'font'
+        $global:importArtifactsAppFailure = $null
+        $global:importArtifactsApps = @(
+            [PSCustomObject]@{
+                AppId = [guid]::NewGuid()
+                Version = [version]'1.0.0.0'
+                Name = 'Test App'
+                Publisher = 'Test Publisher'
+                ProcessOrder = 0
+                Dependencies = @()
+                Path = $appPath
+            }
+        )
+
+        Import-Artifacts -Path $path -NavServiceName 'BC' -MaxDepth 5 -ImportFontsFromPath -SkipSharedFontImport -ErrorAction Stop
+
+        $global:importArtifactsAppSearch.Path | Should -Be $path
+        $global:importArtifactsAppSearch.Depth | Should -Be 5
+        $global:importArtifactsAppPaths | Should -Contain $appPath
+        $global:importArtifactsFobPaths | Should -Contain $fobPath
+        $global:importArtifactsRimPaths | Should -Contain $rimPath
+        $global:importArtifactsFontPaths | Should -Contain $fontPath
     }
 }
