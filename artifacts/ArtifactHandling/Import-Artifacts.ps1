@@ -103,11 +103,10 @@ function Import-Artifacts {
 
                 # Figure out whether we are also importing the Application app, as that might indicate that we are importing a modified base app. If yes, try to
                 # identify the modified base app by looking at the dependencies 
-                $modifiedBaseAppName = ""
-                $applicationApp = $items | Where-Object { $_.Publisher -eq "4PS B.V." -and $_.Name -eq "Application" } | Select-Object -First 1
+                $applicationApp = Get-ChildItem -Path "C:\run\my\apps" -Recurse -Filter "4PS B.V._Application_*.app" | Select-Object -First 1
                 if ($applicationApp) {
-                    Write-Host "Found Application app: $($applicationApp.Path) - trying to identify modified base app..."
-                    $applicationAppInfo = Get-NAVAppInfo -Path $applicationApp.Path -ErrorAction Stop
+                    Write-Host "Found Application app: $($applicationApp.FullName) - trying to identify modified base app..."
+                    $applicationAppInfo = Get-NAVAppInfo -Path $applicationApp.FullName
                     $modifiedBaseAppInfo = $applicationAppInfo.Dependencies | Where-Object { $_.Publisher -eq "4PS B.V." -and $_.Name.StartsWith("4PS Construct ") }
                     if ($modifiedBaseAppInfo -is [array]) {
                         Write-Error "Multiple modified potential base apps found. Unable to choose, please adjust filter (startup scripts -> artifacts/ArtifactHandling/Import-Artifacts.ps1)"

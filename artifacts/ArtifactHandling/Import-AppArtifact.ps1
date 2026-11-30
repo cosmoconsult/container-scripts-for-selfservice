@@ -275,6 +275,11 @@ function Import-AppArtifact {
                 }
             }
 
+            if ($IsModifiedBaseApp) {
+                # remember base app version
+                $env:cosmoBaseAppVersion = $app.Version
+            }
+
             $result = Get-ImportTenantAppInfo -AppId $appId -Version $app.Version
             if (-not $result -or -not $result.IsInstalled -or $result.SyncState -ne "Synced" -or $result.NeedsUpgrade -or
                 ($result.ExtensionDataVersion -and [Version]$result.ExtensionDataVersion -lt [Version]$result.Version)) {
@@ -293,9 +298,6 @@ function Import-AppArtifact {
             $PSCmdlet.WriteError($_)
         }
         finally {
-            if ($success -and $IsModifiedBaseApp) {
-                $env:cosmoBaseAppVersion = if ($installedApp -and [Version]$installedApp.Version -gt [Version]$app.Version) { $installedApp.Version } else { $app.Version }
-            }
             Invoke-LogOperation -name "Import App Artifact" -started $started -properties $properties -success $success -telemetryClient $telemetryClient
             if ($groupStarted) { Write-Host "##[endgroup]" }
         }
