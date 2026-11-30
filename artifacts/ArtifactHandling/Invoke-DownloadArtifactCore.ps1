@@ -51,6 +51,7 @@ function Invoke-DownloadArtifactCore {
         $tempApp = "$([System.IO.Path]::GetTempFileName()).app"
 
         $singleFileTargets = @{ rapidstart = ".rapidstart"; fob = ".fob" }
+        $fontFileExtensions = Get-FontFileExtensions
 
         $predefinedNuGetPackages = @( $allArtifacts |
             Where-Object { $_.Type -eq 'nuget' } |
@@ -203,7 +204,7 @@ function Invoke-DownloadArtifactCore {
                                 $fileType = 'app'
                                 break
                             }
-                            { $singleFileTargets.Values -contains $fileExtension -or $fileExtension -in @('.dll', '.fon', '.fnt', '.ttf', '.ttc', '.otf') } {
+                            { $singleFileTargets.Values -contains $fileExtension -or $fileExtension -eq '.dll' -or $fontFileExtensions -contains $fileExtension } {
                                 $fileType = 'file'
                                 break
                             }

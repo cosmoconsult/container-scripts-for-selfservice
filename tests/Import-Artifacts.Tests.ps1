@@ -1,4 +1,5 @@
 BeforeAll {
+    . (Join-Path $PSScriptRoot '../artifacts/ArtifactHandling/Get-FontFileExtensions.ps1')
     $script:importArtifactsPath = Join-Path $PSScriptRoot '../artifacts/ArtifactHandling/Import-Artifacts.ps1'
     $script:importArtifactsScript = Get-Content -LiteralPath $script:importArtifactsPath -Raw
     $script:importArtifactsScript = $script:importArtifactsScript -replace '(?m)^Export-ModuleMember -Function Import-Artifacts\s*$', ''
@@ -78,6 +79,10 @@ Describe 'Import-Artifacts error contract' {
         $global:importArtifactsFontImportCalls = 0
         $global:importArtifactsFontPaths = @()
         Mock Get-ChildItem -ParameterFilter { $Path -eq 'C:\run\my\apps' } {}
+    }
+
+    It 'returns the shared supported font extensions' {
+        @(Get-FontFileExtensions) | Should -Be @('.fon', '.fnt', '.ttf', '.ttc', '.otf')
     }
 
     It 'throws a nested non-terminating import error when ThrowErrors is enabled' {

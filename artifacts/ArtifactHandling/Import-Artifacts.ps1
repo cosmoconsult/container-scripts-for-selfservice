@@ -206,8 +206,9 @@ function Import-Artifacts {
             if (-not $SkipSharedFontImport) { $fontPaths += 'c:/fonts' }
             $fontPaths = @($fontPaths | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique)
             if ($fontPaths) {
+                $fontFileExtensions = Get-FontFileExtensions
                 $items = @(Get-ChildItem -LiteralPath $fontPaths -Recurse -File -Depth $maxDepth -ErrorAction Stop |
-                    Where-Object { $_.Extension -in @('.fon', '.fnt', '.ttf', '.ttc', '.otf') })
+                    Where-Object { $_.Extension -in $fontFileExtensions })
             }
         }
         if ($items) {

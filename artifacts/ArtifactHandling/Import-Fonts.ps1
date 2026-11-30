@@ -90,8 +90,9 @@ namespace FontResource
         }
 
         # Initialize, if files / folder are/is present
+        $fontFileExtensions = Get-FontFileExtensions
         $fontFiles = @(Get-ChildItem -LiteralPath $Path -Recurse -File -ErrorAction SilentlyContinue |
-            Where-Object { $_.Extension -in @('.fon', '.fnt', '.ttf', '.ttc', '.otf') })
+            Where-Object { $_.Extension -in $fontFileExtensions })
         if (-not $fontFiles) { return }
         if (! $importFiles) {
             $importFiles = $true
