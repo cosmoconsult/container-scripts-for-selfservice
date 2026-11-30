@@ -75,7 +75,7 @@ function Invoke-DownloadArtifactCore {
                     throw 'ZIP contains more than 1000 entries'
                 }
                 [long]$expandedSize = 0
-                $destinationRoot = [System.IO.Path]::GetFullPath($DestinationPath).TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
+                $destinationRoot = Join-Path ([System.IO.Path]::GetFullPath($DestinationPath)) ''
                 foreach ($entry in $archive.Entries) {
                     $expandedSize += $entry.Length
                     if ($expandedSize -gt 1GB) {
