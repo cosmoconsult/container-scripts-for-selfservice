@@ -31,6 +31,7 @@ if ($OnlyGetStatus -and (-not (Test-Path $lockFile))) {
 # create lock file if it doesn't exist, else return status
 if (-not (New-Item -Type File -Path $lockFile -Value "Started" -ErrorAction SilentlyContinue)) {
     # lock file exists, return status
+    $state = (Get-Content -Path $lockFile -Raw).psobject.BaseObject
     $stdOut = ""
     $stdErr = ""
     if (Test-Path $scriptLog) {
@@ -43,7 +44,7 @@ if (-not (New-Item -Type File -Path $lockFile -Value "Started" -ErrorAction Sile
 
     return [PSCustomObject]@{
         id = $Id
-        state = (Get-Content -Path $lockFile -Raw).psobject.BaseObject
+        state = $state
         stdOut = $stdOut
         stdErr = $stdErr
     } | ConvertTo-Json
