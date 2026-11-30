@@ -217,7 +217,7 @@ function Invoke-DownloadArtifactCore {
                                 $fileType = 'zip'
                                 break
                             }
-                            { $singleFileTargets.ContainsKey("$target".ToLower()) -and -not $isArchive } {
+                            { $singleFileTargets.ContainsKey("$target".ToLower()) } {
                                 $fileType = 'file'
                                 $fileExtension = $singleFileTargets["$target".ToLower()]
                                 break
