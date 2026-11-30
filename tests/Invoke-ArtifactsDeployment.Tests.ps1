@@ -1,5 +1,5 @@
 BeforeAll {
-    $script:deploymentPath = Join-Path $PSScriptRoot '../artifacts/Invoke-ArtifactDeployment.ps1'
+    $script:deploymentPath = Join-Path $PSScriptRoot '../artifacts/Invoke-ArtifactsDeployment.ps1'
     $script:deploymentScript = Get-Content -LiteralPath $script:deploymentPath -Raw
     $script:deploymentScript = $script:deploymentScript.
         Replace('C:\run\prompt.ps1 -silent', 'Test-ArtifactDeploymentPrompt -Silent').
@@ -100,7 +100,7 @@ BeforeAll {
     }
 }
 
-Describe 'Invoke-ArtifactDeployment' {
+Describe 'Invoke-ArtifactsDeployment' {
     BeforeEach {
         $global:artifactDeploymentEnvironmentCalls = 0
         $global:artifactDeploymentDownloadCalls = 0
