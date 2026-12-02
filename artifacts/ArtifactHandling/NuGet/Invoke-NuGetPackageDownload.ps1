@@ -42,7 +42,7 @@ function Invoke-NuGetPackageDownload() {
         }
         $installedAppsHash = @{}
 
-        # The platform version can differ from the application version (e.g. platform 29.0 with application 29.1),
+        # The platform version can differ from the application version (e.g. platform x.0 with application x.1) 
         # so it must not be derived from application-layer apps like the System Application.
         $platformVersion = [Version](Get-Item (Join-Path $ServiceTierFolder "Microsoft.Dynamics.Nav.Server.exe")).VersionInfo.FileVersion
         Write-Host "Detected Platform version '$platformVersion' from Microsoft.Dynamics.Nav.Server.exe"
