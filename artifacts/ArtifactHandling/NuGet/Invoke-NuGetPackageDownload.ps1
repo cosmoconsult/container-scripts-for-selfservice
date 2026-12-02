@@ -42,7 +42,7 @@ function Invoke-NuGetPackageDownload() {
         }
         $installedAppsHash = @{}
 
-        $systemApplicationId = '8874ed3a-0643-4247-9ced-7a7002f7135d'
+        $systemApplicationId = '63ca2fa4-4f03-4f2b-a480-172fef340d3f'
         $applicationId = 'c1335042-3002-4257-bf8a-75c898ccb1b8'
         if (! (Test-Path variable:script:applicationPlatformAppInfos)) {
             Write-Host "Detecting Platform and Application version from Microsoft app files"
