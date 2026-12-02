@@ -38,7 +38,7 @@ function Invoke-NuGetPackageDownload() {
             installedApps        = @()
             select               = $Select
             allowPrerelease      = $AllowPrerelease
-            downloadDependencies = 'allButMicrosoft'
+            downloadDependencies = 'allButApplication'
         }
         $installedAppsHash = @{}
 
