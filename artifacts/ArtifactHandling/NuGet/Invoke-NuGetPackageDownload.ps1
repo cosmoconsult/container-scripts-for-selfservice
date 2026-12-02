@@ -51,15 +51,8 @@ function Invoke-NuGetPackageDownload() {
         }
         $applicationPlatformAppInfos = $script:applicationPlatformAppInfos
 
-        $systemApplicationAppInfo = $applicationPlatformAppInfos | Where-Object { $_.Id.ToString() -eq $systemApplicationId } | Select-Object -First 1
-        if ($systemApplicationAppInfo) {
-            $platformVersion = [Version]$systemApplicationAppInfo.Version
-            Write-Host "Detected Platform version '$platformVersion' from Microsoft System Application app file"
-        }
-        else {
-            $platformVersion = [Version](Get-Item (Join-Path $ServiceTierFolder "Microsoft.Dynamics.Nav.Server.exe")).VersionInfo.FileVersion
-            Write-Host "Detected Platform version '$platformVersion' from Microsoft.Dynamics.Nav.Server.exe"
-        }
+        $platformVersion = [Version](Get-Item (Join-Path $ServiceTierFolder "Microsoft.Dynamics.Nav.Server.exe")).VersionInfo.FileVersion
+        Write-Host "Detected Platform version '$platformVersion' from Microsoft.Dynamics.Nav.Server.exe"
         $downloadParameters.installedPlatform = $platformVersion
 
         $applicationAppInfo = $applicationPlatformAppInfos | Where-Object { $_.Id.ToString() -eq $applicationId } | Select-Object -First 1
