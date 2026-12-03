@@ -43,6 +43,7 @@ foreach ($account in $accounts) {
     # Check if account already exists
     $BcUser = Get-NAVServerUser -ServerInstance $ServerInstance -tenant $tenantId | Where-Object { $_.UserName -ieq $shortenedAccount -or $_.UserName -like "$($shortenedAccount)@*" }
     if($BcUser) {
+        $userNameToSet = $BcUser.UserName
         if ($BcUser.State -eq "Disabled") {
             '  User {0} already exists in the database, but is disabled.' -f $userNameToSet | Write-Host 
 
@@ -56,8 +57,7 @@ foreach ($account in $accounts) {
 
             '  User {0} is now set to enabled and has the default password.' -f $userNameToSet | Write-Host
         } else {
-            '  User {0} already exists in the database and is enabled, doing nothing.' -f $userNameToSet | Write-Host 
-            continue
+            '  User {0} already exists in the database and is enabled.' -f $userNameToSet | Write-Host
         }
     } else {
         '  User {0} does not exist in the database.' -f $userNameToSet | Write-Host 
