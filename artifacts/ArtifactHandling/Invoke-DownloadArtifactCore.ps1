@@ -31,7 +31,11 @@ function Invoke-DownloadArtifactCore {
         [string]  $serviceTierFolder,
         [int]     $folderIdx,
         [ValidateRange(0, [int]::MaxValue)]
-        [int]     $retries
+        [int]     $retries,
+        [object[]]$installedAppInfos = @(),
+        [switch]$ValidateArtifact,
+        [switch]$SkipServiceRestartCheck,
+        [switch]$ThrowOnError
     )
 
     begin {
@@ -46,7 +50,9 @@ function Invoke-DownloadArtifactCore {
         $tempArchive = "$([System.IO.Path]::GetTempFileName()).zip"
         $tempApp = "$([System.IO.Path]::GetTempFileName()).app"
 
-        $singleFileTargets = @{ rapidstart = ".rapidstart"; fob = ".fob" }
+        $singleFileTargets = @{ rapidstart = ".rapidstart"; fob = ".fob"; dll = ".dll" }
+        $fontFileExtensions = Get-FontFileExtensions
+        $singleFileExtensions = @($singleFileTargets.Values) + $fontFileExtensions
 
         $predefinedNuGetPackages = @( $allArtifacts |
             Where-Object { $_.Type -eq 'nuget' } |
@@ -59,11 +65,30 @@ function Invoke-DownloadArtifactCore {
         )
 
         $maxAttempts = $retries + 1
+
+        function Test-ArtifactArchive {
+            param ([string]$Path, [string]$DestinationPath)
+
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $archive = [System.IO.Compression.ZipFile]::OpenRead($Path)
+            try {
+                $destinationRoot = Join-Path ([System.IO.Path]::GetFullPath($DestinationPath)) ''
+                foreach ($entry in $archive.Entries) {
+                    $entryPath = [System.IO.Path]::GetFullPath((Join-Path $DestinationPath $entry.FullName))
+                    if (-not $entryPath.StartsWith($destinationRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+                        throw "ZIP entry '$($entry.FullName)' is outside the destination directory"
+                    }
+                }
+            }
+            finally {
+                $archive.Dispose()
+            }
+        }
     }
 
     process {
         # check restart
-        if (($env:cosmoServiceRestart -eq $true) -and @("bak", "saasbak", "fob", "app", "rapidstart", "").Contains("$target".ToLower())) {
+        if (-not $SkipServiceRestartCheck -and ($env:cosmoServiceRestart -eq $true) -and @("bak", "saasbak", "fob", "app", "rapidstart", "").Contains("$target".ToLower())) {
             New-ArtifactsLogEntry -Message "Skipping $target download because this seems to be a service restart" -Success Skip
             return
         }
@@ -96,7 +121,10 @@ function Invoke-DownloadArtifactCore {
 
         $isNuGet = $type.ToLower() -eq "nuget"
         $isDownload = "$sourceUri" -match '^https?://'
-        $isArchive = "$sourceUri".EndsWith(".zip")
+        $isArchive = $false
+        if (-not $isDownload -and -not $isNuGet -and $sourceUri -like '*.zip') {
+            $isArchive = $true
+        }
         if ($sourceUri -or $isNuGet) {
             $safeUri = Get-SafeArtifactUri -Uri $sourceUri
             if ($isNuGet) {
@@ -169,7 +197,7 @@ function Invoke-DownloadArtifactCore {
                                 $fileType = 'app'
                                 break
                             }
-                            { $singleFileTargets.Values -contains $fileExtension } {
+                            { $singleFileExtensions -contains $fileExtension } {
                                 $fileType = 'file'
                                 break
                             }
@@ -267,6 +295,7 @@ function Invoke-DownloadArtifactCore {
                             Package            = $name
                             Version            = $version
                             InstalledAppsPath  = $folder -replace "[\/\\]$folderSuffix`$" # Isolate general and dependent-on folders
+                            InstalledAppInfos = $installedAppInfos
                             ServiceTierFolder  = $serviceTierFolder
                             PredefinedPackages = $predefinedNuGetPackages
                             Retries            = $retries
@@ -284,8 +313,11 @@ function Invoke-DownloadArtifactCore {
                                 }
                             }
                     } elseif ($isArchive) {
+                        if ($ValidateArtifact) {
+                            Test-ArtifactArchive -Path $archive -DestinationPath $folder
+                        }
                         New-ArtifactsLogEntry -Message "Extract Artifact $name$versionStr to $($folder)..."
-                        Expand-Archive -Path "$archive" -DestinationPath "$folder" -Force
+                        Expand-Archive -LiteralPath "$archive" -DestinationPath "$folder" -Force
                         if ($cosmoArtifactType.Count -gt 0) {
                             New-ArtifactsLogEntry -Message "Artifact has type selection: $([string]::Join(",", $cosmoArtifactType))"
                             $subfolders = Get-ChildItem -Path "$folder" -Directory
@@ -300,15 +332,16 @@ function Invoke-DownloadArtifactCore {
                     else {
                         New-ArtifactsLogEntry -Message "Copy Artifact '$sourceUri' ($name$versionStr) to $($folder)..."
                         New-Item -ItemType Directory -Path "$folder" -ErrorAction SilentlyContinue -Force | Out-Null
-                        Copy-Item -Path "$sourceUri" -Destination "$folder" -Force
+                        Copy-Item -LiteralPath "$sourceUri" -Destination "$folder" -Recurse -Force
                     }
 
                     if ($appImportScope -or $appImportSyncMode) {
                         # Store the Artifact Specific Import Scope Information
-                        $artifactJson = Get-ChildItem -LiteralPath "$folder" -Filter "artifact.json" -Recurse -ErrorAction SilentlyContinue |
+                        $metadataErrorAction = if ($ThrowOnError) { 'Stop' } else { 'SilentlyContinue' }
+                        $artifactJson = Get-ChildItem -LiteralPath "$folder" -Filter "artifact.json" -Recurse -ErrorAction $metadataErrorAction |
                             Select-Object -First 1 |
-                            Get-Content -ErrorAction SilentlyContinue |
-                            ConvertFrom-Json -ErrorAction SilentlyContinue
+                            Get-Content -ErrorAction $metadataErrorAction |
+                            ConvertFrom-Json -ErrorAction $metadataErrorAction
                         if (! $artifactJson) { $artifactJson = ConvertFrom-Json "{}" }
 
                         if($appImportSyncMode) {
@@ -322,8 +355,8 @@ function Invoke-DownloadArtifactCore {
                             $artifactJson.appImportScope = $appImportScope
                         }
                         $artifactJson |
-                            ConvertTo-Json -Depth 50 -ErrorAction SilentlyContinue |
-                            Set-Content -LiteralPath "$folder/artifact.json" -ErrorAction SilentlyContinue
+                            ConvertTo-Json -Depth 50 -ErrorAction $metadataErrorAction |
+                            Set-Content -LiteralPath "$folder/artifact.json" -ErrorAction $metadataErrorAction
                     }
 
                     New-ArtifactsLogEntry -Message "  Downloaded Files ($folder):"
@@ -336,6 +369,7 @@ function Invoke-DownloadArtifactCore {
                 }
                 else {
                     New-ArtifactsLogEntry -Message "No content available from source: '$sourceUri'" -Severity Warn -Success Skip
+                    if ($ThrowOnError) { throw "No content available from source: '$sourceUri'" }
                     $success = $false
                 }
 
@@ -357,10 +391,16 @@ function Invoke-DownloadArtifactCore {
 
                 New-ArtifactsLogEntry -Message "Download Artifact $($name) failed: $($errorMessage)" -Severity Error -Success Fail
                 New-ExceptionTelemetry -Exception $_.Exception -Properties $properties
+                if ($ThrowOnError) {
+                    throw
+                }
             }
             finally {
                 if (Test-Path $tempArchive) {
                     Remove-Item -Path $tempArchive -Force -ErrorAction SilentlyContinue
+                }
+                if (Test-Path $tempApp) {
+                    Remove-Item -LiteralPath $tempApp -Force -ErrorAction SilentlyContinue
                 }
                 if ($tempFile -and (Test-Path $tempFile)) {
                     Remove-Item -Path $tempFile -Force -ErrorAction SilentlyContinue
@@ -370,6 +410,7 @@ function Invoke-DownloadArtifactCore {
         }
         else {
             New-ArtifactsLogEntry -Message "Artifact $name skipped - no Url found." -Severity Warn -Success Skip
+            if ($ThrowOnError) { throw "Artifact '$name' has no source URL or path" }
         }
     }
 }
