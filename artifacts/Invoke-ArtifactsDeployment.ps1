@@ -34,13 +34,13 @@ param (
 )
 
 $ErrorActionPreference = 'Stop'
-$manifestPath = Join-Path $DeploymentPath 'artifacts.json'
+$artifactsJsonPath = Join-Path $DeploymentPath 'artifacts.json'
 $appsPath = Join-Path $DeploymentPath 'apps'
 
 try {
-    $manifestJson = Get-Content -LiteralPath $manifestPath -Raw
+    $artifactsJson = Get-Content -LiteralPath $artifactsJsonPath -Raw
     try {
-        $artifacts = @((ConvertFrom-Json -InputObject $manifestJson -ErrorAction Stop) | Where-Object { $_ })
+        $artifacts = @((ConvertFrom-Json -InputObject $artifactsJson -ErrorAction Stop) | Where-Object { $_ })
     }
     catch {
         throw 'Manifest is invalid JSON'
