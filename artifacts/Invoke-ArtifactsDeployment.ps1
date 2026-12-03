@@ -3,7 +3,7 @@
     Deploys artifacts into a running container from a manifest with the same shape as the container creation artifacts.
 
     .DESCRIPTION
-    DeploymentPath must contain manifest.json as a JSON array of artifacts:
+    DeploymentPath must contain artifacts.json as a JSON array of artifacts:
         [ <Artifact>, ... ]
     The API converts incoming DevOpsArtifacts to local URL artifacts before writing this manifest.
     The manifest remains in the deployment folder after reading; deployment status and output remain available
@@ -34,7 +34,7 @@ param (
 )
 
 $ErrorActionPreference = 'Stop'
-$manifestPath = Join-Path $DeploymentPath 'manifest.json'
+$manifestPath = Join-Path $DeploymentPath 'artifacts.json'
 $appsPath = Join-Path $DeploymentPath 'apps'
 
 try {
@@ -49,9 +49,6 @@ try {
     C:\run\prompt.ps1 -silent
     Import-Module 'C:\run\PPIArtifactUtils.psd1' -Force -ErrorAction Stop
 
-    # Sort NuGet packages last while keeping the original order (same as navstartArtifacts.ps1)
-    $artifacts = @($artifacts |
-        Group-Object { [int]($_.type -eq 'nuget') } | Sort-Object { [int]$_.Name } | ForEach-Object { $_.Group })
     if (-not $artifacts) {
         throw 'Manifest must contain at least one artifact'
     }
@@ -82,6 +79,9 @@ try {
                 Where-Object { $_.IsInstalled })
         }
     }
+    # Sort NuGet packages last after resolving local app files.
+    $artifacts = @($artifacts |
+        Group-Object { [int]($_.type -eq 'nuget') } | Sort-Object { [int]$_.Name } | ForEach-Object { $_.Group })
     $downloadParameters.AllArtifacts = $artifacts
     $artifacts | Invoke-DownloadArtifact @downloadParameters
 

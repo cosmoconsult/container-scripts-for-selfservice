@@ -37,19 +37,19 @@ function Import-AppArtifact {
         }
 
         function Invoke-AppImportStep {
-            param ([string]$Name, [scriptblock]$Action)
+            param ([string]$Name, [scriptblock]$Action, [object]$AppInfo = $app)
 
             $stepStarted = Get-Date -Format "o"
             $stepSuccess = $false
             try {
-                Add-ArtifactsLog -kind App -message "$Name $($app.Name) $($app.Publisher) $($app.Version)..." -data $app
+                Add-ArtifactsLog -kind App -message "$Name $($AppInfo.Name) $($AppInfo.Publisher) $($AppInfo.Version)..." -data $AppInfo
                 try {
                     & $Action 3>&1 6>&1 | ForEach-Object {
                         if ($_ -is [System.Management.Automation.WarningRecord]) {
-                            Add-ArtifactsLog -kind App -message "$_" -severity Warn -data $app
+                            Add-ArtifactsLog -kind App -message "$_" -severity Warn -data $AppInfo
                         }
                         elseif ($_ -is [System.Management.Automation.InformationRecord]) {
-                            Add-ArtifactsLog -kind App -message "$_" -severity Info -data $app
+                            Add-ArtifactsLog -kind App -message "$_" -severity Info -data $AppInfo
                         }
                     }
                 }
@@ -59,7 +59,7 @@ function Import-AppArtifact {
                     }
                 }
                 $stepSuccess = $true
-                Add-ArtifactsLog -kind App -message "$Name successful" -data $app -success success
+                Add-ArtifactsLog -kind App -message "$Name successful" -data $AppInfo -success success
             }
             finally {
                 Invoke-LogOperation -name $Name -started $stepStarted -properties $properties -success $stepSuccess -telemetryClient $telemetryClient
@@ -249,7 +249,7 @@ function Import-AppArtifact {
                 # Dependencies always use Add so ForceSync cannot drop their schema data.
                 Sync-AppDependencies -App $app -ServerInstance $ServerInstance -Tenant $Tenant -SyncMode Add -ErrorAction Stop
                 if ($SyncMode -eq "ForceSync" -and $installedApp -and [Version]$installedApp.Version -lt [Version]$app.Version) {
-                    Invoke-AppImportStep -Name "Uninstall old App" -Action {
+                    Invoke-AppImportStep -Name "Uninstall old App" -AppInfo $installedApp -Action {
                         Uninstall-NAVApp -ServerInstance $ServerInstance -Name $installedApp.Name -Publisher $installedApp.Publisher -Version $installedApp.Version -Tenant $Tenant -Force -ErrorAction Stop
                     }
                 }

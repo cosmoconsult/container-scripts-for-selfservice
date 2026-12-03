@@ -51,8 +51,6 @@ function Import-Artifacts {
     }
     
     process {
-        $maxDepth = $MaxDepth # max recurse folder depth for searching Apps, FOBs, RIMs, ...
-
         if (!$ExcludeApps) {
             $AppExcludeExpr = ""
         }
@@ -62,7 +60,6 @@ function Import-Artifacts {
             $appFiles = @(Get-AppFilesSortedByDependencies -Path $Path -Depth $maxDepth -Filter '*.app' -ExcludeExpr $AppExcludeExpr -ErrorAction $ErrorActionPreference)
         }
         else {
-            if ($ThrowErrors) { throw "Artifact path '$Path' does not exist" }
             Write-Error "Artifact path '$Path' does not exist"
         }
         

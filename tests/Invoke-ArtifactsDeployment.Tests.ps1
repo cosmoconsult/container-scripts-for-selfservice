@@ -115,7 +115,7 @@ BeforeAll {
         $deploymentRoot = Join-Path $TestDrive ([guid]::NewGuid().ToString())
         New-Item -ItemType Directory -Path $deploymentRoot | Out-Null
         $global:artifactDeploymentRoot = $deploymentRoot
-        ConvertTo-Json -InputObject $Artifacts -Depth 20 | Set-Content -LiteralPath (Join-Path $deploymentRoot 'manifest.json')
+        ConvertTo-Json -InputObject $Artifacts -Depth 20 | Set-Content -LiteralPath (Join-Path $deploymentRoot 'artifacts.json')
         $ErrorActionPreference = 'Continue'
         & ([scriptblock]::Create($script:deploymentScript)) -DeploymentPath $deploymentRoot -ConsiderInstalledApps:$ConsiderInstalledApps
     }
@@ -151,7 +151,7 @@ Describe 'Invoke-ArtifactsDeployment' {
         Invoke-TestArtifactDeployment -Artifacts $artifacts | Out-Null
 
         $global:artifactDeploymentDownloadCalls | Should -Be 1
-        (Get-Content -LiteralPath (Join-Path $global:artifactDeploymentRoot 'manifest.json') -Raw).TrimStart().StartsWith('[') |
+        (Get-Content -LiteralPath (Join-Path $global:artifactDeploymentRoot 'artifacts.json') -Raw).TrimStart().StartsWith('[') |
             Should -BeTrue
         @($global:artifactDeploymentDownloadItems | ForEach-Object name) | Should -Be @(
             'first-app', 'font', 'first-nuget', 'second-nuget'
@@ -161,7 +161,7 @@ Describe 'Invoke-ArtifactsDeployment' {
         )
         $global:artifactDeploymentDownloadOptions.GroupByDependency | Should -BeTrue
         $global:artifactDeploymentResolvedNames | Should -Be @(
-            'first-app', 'font', 'first-nuget', 'second-nuget'
+            'first-app', 'first-nuget', 'font', 'second-nuget'
         )
         $global:artifactDeploymentImportCalls | Should -Be 1
         $global:artifactDeploymentImportPath | Should -Be (Join-Path $global:artifactDeploymentRoot 'apps')
@@ -202,7 +202,7 @@ Describe 'Invoke-ArtifactsDeployment' {
         $global:artifactDeploymentImportCalls | Should -Be 1
         $global:artifactDeploymentImportFontsFromPath | Should -BeTrue
         $global:artifactDeploymentSkipSharedFontImport | Should -BeTrue
-        $manifestPath = Join-Path $global:artifactDeploymentRoot 'manifest.json'
+        $manifestPath = Join-Path $global:artifactDeploymentRoot 'artifacts.json'
         Test-Path -LiteralPath $manifestPath | Should -BeTrue
         (Get-Content -LiteralPath $manifestPath -Raw).TrimStart().StartsWith('[') | Should -BeTrue
     }
@@ -239,7 +239,7 @@ Describe 'Invoke-ArtifactsDeployment' {
 
         { Invoke-TestArtifactDeployment -Artifacts $artifacts } | Should -Throw '*at least one artifact*'
         $global:artifactDeploymentDownloadCalls | Should -Be 0
-        $manifestPath = Join-Path $global:artifactDeploymentRoot 'manifest.json'
+        $manifestPath = Join-Path $global:artifactDeploymentRoot 'artifacts.json'
         Test-Path -LiteralPath $manifestPath | Should -BeTrue
         (Get-Content -LiteralPath $manifestPath -Raw).Trim() | Should -Be '[]'
     }

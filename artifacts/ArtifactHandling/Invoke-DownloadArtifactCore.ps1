@@ -50,9 +50,9 @@ function Invoke-DownloadArtifactCore {
         $tempArchive = "$([System.IO.Path]::GetTempFileName()).zip"
         $tempApp = "$([System.IO.Path]::GetTempFileName()).app"
 
-        $singleFileTargets = @{ rapidstart = ".rapidstart"; fob = ".fob" }
+        $singleFileTargets = @{ rapidstart = ".rapidstart"; fob = ".fob"; dll = ".dll" }
         $fontFileExtensions = Get-FontFileExtensions
-        $singleFileExtensions = @($singleFileTargets.Values) + @('.dll') + $fontFileExtensions
+        $singleFileExtensions = @($singleFileTargets.Values) + $fontFileExtensions
 
         $predefinedNuGetPackages = @( $allArtifacts |
             Where-Object { $_.Type -eq 'nuget' } |

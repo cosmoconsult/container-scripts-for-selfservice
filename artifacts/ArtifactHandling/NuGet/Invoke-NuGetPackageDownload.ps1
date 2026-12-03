@@ -75,7 +75,7 @@ function Invoke-NuGetPackageDownload() {
         }
 
         $installedAppSources = @{}
-        $installedAppCandidates = @($InstalledAppInfos | ForEach-Object {
+        $installedPackages = @($InstalledAppInfos | ForEach-Object {
             [PSCustomObject]@{
                 Package   = '{0}.{1}.{2}' -f $_.Publisher, $_.Name, $_.AppId -replace ' '
                 Name      = [string]$_.Name
@@ -84,9 +84,9 @@ function Invoke-NuGetPackageDownload() {
                 Version   = [string]$_.Version
             }
         })
-        if ($installedAppCandidates) {
+        if ($installedPackages) {
             Write-Host "Collecting installed packages (only highest version per app id)"
-            foreach ($installedPackage in $installedAppCandidates) {
+            foreach ($installedPackage in $installedPackages) {
                 if ($installedAppsHash.ContainsKey($installedPackage.Id) -and
                     [Version]$installedPackage.Version -le [Version]$installedAppsHash[$installedPackage.Id].Version) {
                     continue
@@ -110,11 +110,6 @@ function Invoke-NuGetPackageDownload() {
                     $installedAppsHash[$appInfo.Id] = $appInfo
                     $installedAppSources[$appInfo.Id] = 'Use app file as installed app'
                 }
-            }
-        }
-        foreach ($installedApp in ($installedAppsHash.Values | Sort-Object Package)) {
-            if ($installedAppSources.ContainsKey($installedApp.Id)) {
-                Write-Host "$($installedAppSources[$installedApp.Id]): $($installedApp.Package) (version: $($installedApp.Version))"
             }
         }
         foreach ($predefinedPackage in $PredefinedPackages) {
@@ -154,7 +149,11 @@ function Invoke-NuGetPackageDownload() {
 
             $installedAppsHash[$installedApp.Id] = $installedApp
             $installedAppSources[$installedApp.Id] = 'Use predefined package as installed app'
-            Write-Host "$($installedAppSources[$installedApp.Id]): $($installedApp.Package) (version: $($installedApp.Version))"
+        }
+        foreach ($installedApp in ($installedAppsHash.Values | Sort-Object Package)) {
+            if ($installedAppSources.ContainsKey($installedApp.Id)) {
+                Write-Host "$($installedAppSources[$installedApp.Id]): $($installedApp.Package) (version: $($installedApp.Version))"
+            }
         }
         $downloadParameters.installedApps = @($installedAppsHash.Values)
 
