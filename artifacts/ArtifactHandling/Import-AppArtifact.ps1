@@ -67,7 +67,7 @@ function Import-AppArtifact {
         }
 
         function Unpublish-OldAppVersion {
-            param ([object]$OldApp, [Guid]$AppId, [Version]$NewVersion)
+            param ([object]$OldApp, [Version]$NewVersion)
 
             if (-not $OldApp -or -not $OldApp.IsPublished -or [Version]$OldApp.Version -ge $NewVersion) {
                 return
@@ -89,7 +89,8 @@ function Import-AppArtifact {
                     $unpublishParameters.Tenant = $Tenant
                 }
                 elseif ($OldApp.Scope -eq "Global") {
-                    $installedTenants = @(Get-NAVAppTenant -ServerInstance $ServerInstance -Id $AppId -Version $OldApp.Version -ErrorAction Stop |
+                    $oldAppId = if ($OldApp.AppId) { $OldApp.AppId } else { $OldApp.Id }
+                    $installedTenants = @(Get-NAVAppTenant -ServerInstance $ServerInstance -Id ([Guid]$oldAppId) -Version $OldApp.Version -ErrorAction Stop |
                         Select-Object -ExpandProperty Id)
                     if ($installedTenants) {
                         Add-ArtifactsLog -kind App -message "Keeping globally published old App $($OldApp.Name) $($OldApp.Version): it is still installed in tenant(s) '$($installedTenants -join ', ')'" -severity Warn -success skip -data $OldApp
@@ -280,7 +281,7 @@ function Import-AppArtifact {
                 $properties[$property] = $result.$property
             }
             Add-ArtifactsLog -kind App -message "App $($app.Name) $($app.Version) is installed and synchronized." -data $result
-            Unpublish-OldAppVersion -OldApp $installedApp -AppId $appId -NewVersion ([Version]$app.Version)
+            Unpublish-OldAppVersion -OldApp $installedApp -NewVersion ([Version]$app.Version)
             $success = $true
         }
         catch {
