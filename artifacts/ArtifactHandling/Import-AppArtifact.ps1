@@ -73,8 +73,6 @@ function Import-AppArtifact {
                 return
             }
 
-            $stepStarted = Get-Date -Format "o"
-            $stepSuccess = $false
             try {
                 $unpublishParameters = @{
                     ServerInstance = $ServerInstance
@@ -86,7 +84,6 @@ function Import-AppArtifact {
                 if ($OldApp.Scope -eq "Tenant") {
                     if (-not (Get-Command Unpublish-NAVApp -ErrorAction Stop).Parameters.ContainsKey("Tenant")) {
                         Add-ArtifactsLog -kind App -message "Cannot unpublish tenant-scoped old App $($OldApp.Name) $($OldApp.Version): Unpublish-NAVApp does not support Tenant" -severity Warn -success skip -data $OldApp
-                        $stepSuccess = $true
                         return
                     }
                     $unpublishParameters.Tenant = $Tenant
@@ -96,27 +93,21 @@ function Import-AppArtifact {
                         Select-Object -ExpandProperty Id)
                     if ($installedTenants) {
                         Add-ArtifactsLog -kind App -message "Keeping globally published old App $($OldApp.Name) $($OldApp.Version): it is still installed in tenant(s) '$($installedTenants -join ', ')'" -severity Warn -success skip -data $OldApp
-                        $stepSuccess = $true
                         return
                     }
                 }
                 else {
                     Add-ArtifactsLog -kind App -message "Cannot safely unpublish old App $($OldApp.Name) $($OldApp.Version): unknown publishing scope '$($OldApp.Scope)'" -severity Warn -success skip -data $OldApp
-                    $stepSuccess = $true
                     return
                 }
 
-                Add-ArtifactsLog -kind App -message "Unpublish old App $($OldApp.Name) $($OldApp.Publisher) $($OldApp.Version)..." -data $OldApp
-                Unpublish-NAVApp @unpublishParameters
-                Add-ArtifactsLog -kind App -message "Unpublish old App successful" -data $OldApp -success success
-                $stepSuccess = $true
+                Invoke-AppImportStep -Name "Unpublish Old App" -AppInfo $OldApp -Action {
+                    Unpublish-NAVApp @unpublishParameters
+                }
             }
             catch {
-                Add-ArtifactsLog -kind App -message "Unpublish old App $($OldApp.Name) $($OldApp.Publisher) $($OldApp.Version) failed: $($_.Exception.Message)" -data $OldApp -severity Error -success fail
+                Add-ArtifactsLog -kind App -message "Could not unpublish old App $($OldApp.Name) $($OldApp.Publisher) $($OldApp.Version): $($_.Exception.Message). The new app import is unaffected." -data $OldApp -severity Warn
                 Invoke-LogError -exception $_.Exception -telemetryClient $telemetryClient -properties $properties -operation "Unpublish Old App"
-            }
-            finally {
-                Invoke-LogOperation -name "Unpublish Old App" -started $stepStarted -properties $properties -success $stepSuccess -telemetryClient $telemetryClient
             }
         }
     }
