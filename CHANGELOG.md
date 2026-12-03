@@ -49,5 +49,5 @@
 - Add support for prerelease NuGet packages
 - Fix false deployment and artifact import failures caused by PowerShell flow-control exceptions in BC29 while preserving genuine errors
 - Fix Premium plan assignment for existing enabled owners and use the selected tenant consistently for Premium setup
+- Detect the platform version for NuGet dependency resolution from Microsoft.Dynamics.Nav.Server.exe instead of the System Application, which can differ from the platform version
 - Add manifest-driven deployment of staged, ZIP, NuGet, and Azure DevOps artifacts with dependency-grouped import, sync options, and installed-app metadata
-

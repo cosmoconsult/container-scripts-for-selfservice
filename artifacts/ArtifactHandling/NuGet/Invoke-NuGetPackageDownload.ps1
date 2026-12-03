@@ -43,27 +43,20 @@ function Invoke-NuGetPackageDownload() {
         }
         $installedAppsHash = @{}
 
-        $systemApplicationId = '63ca2fa4-4f03-4f2b-a480-172fef340d3f'
-        $applicationId = 'c1335042-3002-4257-bf8a-75c898ccb1b8'
-        if (! (Test-Path variable:script:applicationPlatformAppInfos)) {
-            Write-Host "Detecting Platform and Application version from Microsoft app files"
-            $microsoftAppFilesPath = if (Test-Path -Path 'C:\Extensions') { 'C:\Extensions' } else { 'C:\Applications' }
-            $script:applicationPlatformAppInfos = @(Get-NuGetAppInfos -AppFilesPath $microsoftAppFilesPath -ServiceTierFolder $ServiceTierFolder -AppIds @($systemApplicationId, $applicationId))
-        }
-        $applicationPlatformAppInfos = $script:applicationPlatformAppInfos
-
-        $systemApplicationAppInfo = $applicationPlatformAppInfos | Where-Object { $_.Id.ToString() -eq $systemApplicationId } | Select-Object -First 1
-        if ($systemApplicationAppInfo) {
-            $platformVersion = [Version]$systemApplicationAppInfo.Version
-            Write-Host "Detected Platform version '$platformVersion' from Microsoft System Application app file"
-        }
-        else {
-            $platformVersion = [Version](Get-Item (Join-Path $ServiceTierFolder "Microsoft.Dynamics.Nav.Server.exe")).VersionInfo.FileVersion
-            Write-Host "Detected Platform version '$platformVersion' from Microsoft.Dynamics.Nav.Server.exe"
-        }
+        # The platform version can differ from the application version (e.g. platform x.0 with application x.1) 
+        # so it must not be derived from application-layer apps like the System Application.
+        $platformVersion = [Version](Get-Item (Join-Path $ServiceTierFolder "Microsoft.Dynamics.Nav.Server.exe")).VersionInfo.FileVersion
+        Write-Host "Detected Platform version '$platformVersion' from Microsoft.Dynamics.Nav.Server.exe"
         $downloadParameters.installedPlatform = $platformVersion
 
-        $applicationAppInfo = $applicationPlatformAppInfos | Where-Object { $_.Id.ToString() -eq $applicationId } | Select-Object -First 1
+        $applicationId = 'c1335042-3002-4257-bf8a-75c898ccb1b8'
+        if (! (Test-Path variable:script:applicationAppInfos)) {
+            Write-Host "Detecting Application version from Microsoft app files"
+            $microsoftAppFilesPath = if (Test-Path -Path 'C:\Extensions') { 'C:\Extensions' } else { 'C:\Applications' }
+            $script:applicationAppInfos = @(Get-NuGetAppInfos -AppFilesPath $microsoftAppFilesPath -ServiceTierFolder $ServiceTierFolder -AppIds @($applicationId))
+        }
+
+        $applicationAppInfo = $script:applicationAppInfos | Where-Object { $_.Id.ToString() -eq $applicationId } | Select-Object -First 1
         if ($applicationAppInfo) {
             Write-Host "Add $($applicationAppInfo.Publisher) $($applicationAppInfo.Name) with version '$($applicationAppInfo.Version)' as installed app"
             $installedAppsHash[$applicationAppInfo.Id] = $applicationAppInfo
