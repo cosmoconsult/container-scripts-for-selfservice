@@ -117,21 +117,22 @@ Describe 'Import-Artifacts error contract' {
         @(Get-FontFileExtensions) | Should -Be @('.fon', '.fnt', '.ttf', '.ttc', '.otf')
     }
 
-    It 'throws a nested non-terminating import error when ThrowErrors is enabled' {
+    It 'continues after a nested non-terminating error when ThrowErrors is disabled' {
         $path = New-ImportArtifactsFixture
 
         {
-            Import-Artifacts -Path $path -NavServiceName 'BC' -ThrowErrors $true
-        } | Should -Throw '*App import failed*'
+            Import-Artifacts -Path $path -NavServiceName 'BC' -ThrowErrors $false -SkipSharedFontImport
+        } | Should -Not -Throw
 
+        $global:importArtifactsAppPaths.Count | Should -Be 1
         $global:importArtifactsFontImportCalls | Should -Be 0
     }
 
-    It 'makes a nested non-terminating import error terminating with ErrorAction Stop' {
+    It 'makes a nested non-terminating import error terminating when ThrowErrors is enabled' {
         $path = New-ImportArtifactsFixture
 
         {
-            Import-Artifacts -Path $path -NavServiceName 'BC' -ErrorAction Stop
+            Import-Artifacts -Path $path -NavServiceName 'BC' -ThrowErrors $true -ErrorAction Stop
         } | Should -Throw '*App import failed*'
 
         $global:importArtifactsFontImportCalls | Should -Be 0

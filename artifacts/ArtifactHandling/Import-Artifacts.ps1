@@ -36,13 +36,11 @@ function Import-Artifacts {
         [switch]$ImportFontsFromPath,
         [ValidateRange(1, [int]::MaxValue)]
         [int]$MaxDepth = 4,
-        [bool]$ThrowErrors = $false
+        [bool]$throwErrors = $false
     )
     
     begin {
-        if ($ThrowErrors) {
-            $ErrorActionPreference = 'Stop'
-        }
+        $importErrorAction = if ($throwErrors) { 'Stop' } else { 'SilentlyContinue' }
         if (! $telemetryClient) {
             $telemetryClient = Get-TelemetryClient -ErrorAction SilentlyContinue
         }
@@ -57,16 +55,13 @@ function Import-Artifacts {
         $appFiles = @()
         if (Test-Path -LiteralPath $Path) {
             Write-Host "Working on apps sorted by dependency"
-            $appFiles = @(Get-AppFilesSortedByDependencies -Path $Path -Depth $maxDepth -Filter '*.app' -ExcludeExpr $AppExcludeExpr -ErrorAction $ErrorActionPreference)
-        }
-        else {
-            Write-Error "Artifact path '$Path' does not exist"
+            $appFiles = @(Get-AppFilesSortedByDependencies -Path $Path -Depth $maxDepth -Filter '*.app' -ExcludeExpr $AppExcludeExpr -ErrorAction $importErrorAction)
         }
         
         # Import FOBs
         $items = @()
         if (Test-Path -LiteralPath "$Path") {
-            $items = @() + (Get-ChildItem -LiteralPath "$Path" -Filter "*.fob" -Recurse -Depth $maxDepth -ErrorAction SilentlyContinue)
+            $items = @() + (Get-ChildItem -LiteralPath "$Path" -Filter "*.fob" -Recurse -Depth $maxDepth -ErrorAction $importErrorAction)
         }
         if ($items) {
             try {
@@ -74,15 +69,14 @@ function Import-Artifacts {
                 Write-Host "Import $($items.Length) FOBs..."
 
                 # Import all FOBs
-                $items | Import-FobArtifact -NavServiceName $NavServiceName -ServerInstance $ServerInstance -Tenant $Tenant -DatabaseServer $DatabaseServer -telemetryClient $telemetryClient -SkipServiceRestartCheck:$SkipServiceRestartCheck -ErrorAction $ErrorActionPreference
+                $items | Import-FobArtifact -NavServiceName $NavServiceName -ServerInstance $ServerInstance -Tenant $Tenant -DatabaseServer $DatabaseServer -telemetryClient $telemetryClient -SkipServiceRestartCheck:$SkipServiceRestartCheck -ErrorAction $importErrorAction
 
                 $properties["files"] = ($items | ForEach-Object { $_.FullName } | ConvertTo-Json -ErrorAction SilentlyContinue)
                 Invoke-LogOperation -name "$OperationScope - Import FOBs" -started $started -telemetryClient $telemetryClient -properties $properties
             }
             catch {
                 Write-Host "Import FOBs Error: $($_.Exception.Message)" -f Red  | Out-String
-                if ($ThrowErrors) { throw }
-                $PSCmdlet.WriteError($_)
+                if ($throwErrors) { throw $_ }
             }
             finally {
                 Write-Host "Import FOBs done. (Duration: $(New-TimeSpan -start $started -end (Get-Date)))"
@@ -142,7 +136,7 @@ function Import-Artifacts {
                         Scope = $importScope
                         SyncMode = $importSyncMode
                         telemetryClient = $telemetryClient
-                        ErrorAction = $ErrorActionPreference
+                        ErrorAction = $importErrorAction
                         IsModifiedBaseApp = $IsModifiedBaseApp
                         DevEndpointUrl = $DevEndpointUrl
                         DevEndpointUser = $DevEndpointUser
@@ -157,8 +151,7 @@ function Import-Artifacts {
             }
             catch {
                 Write-Host "Import Apps Error: $($_.Exception.Message)" -f Red
-                if ($ThrowErrors) { throw }
-                $PSCmdlet.WriteError($_)
+                if ($throwErrors) { throw $_ }
             }
             finally {
                 Write-Host "Import Apps done. (Duration: $(New-TimeSpan -start $started -end (Get-Date)))"
@@ -171,7 +164,7 @@ function Import-Artifacts {
         # Import RapidStart packages
         $items = @()
         if (Test-Path -LiteralPath "$Path") {
-            $items = @() + (Get-ChildItem -LiteralPath "$Path" -Depth $maxDepth -Filter "*.rapidstart" -Recurse -ErrorAction SilentlyContinue)
+            $items = @() + (Get-ChildItem -LiteralPath "$Path" -Depth $maxDepth -Filter "*.rapidstart" -Recurse -ErrorAction $importErrorAction)
         }
         if ($items) {
             try {
@@ -179,15 +172,14 @@ function Import-Artifacts {
                 Write-Host "Import $($items.Length) RapidStart packages..."
 
                 # Import all RIMs
-                $items | Import-RIMArtifact -ServerInstance $ServerInstance -Tenant $Tenant -telemetryClient $telemetryClient -SkipServiceRestartCheck:$SkipServiceRestartCheck -ErrorAction $ErrorActionPreference
+                $items | Import-RIMArtifact -ServerInstance $ServerInstance -Tenant $Tenant -telemetryClient $telemetryClient -SkipServiceRestartCheck:$SkipServiceRestartCheck -ErrorAction $importErrorAction
 
                 $properties["files"] = ($items | ForEach-Object { $_.FullName } | ConvertTo-Json -ErrorAction SilentlyContinue)
                 Invoke-LogOperation -name "$OperationScope - Import RapidStart Packages" -started $started -telemetryClient $telemetryClient -properties $properties
             }
             catch {
                 Write-Host "Import RapidStart packages Error: $($_.Exception.Message)" -f Red
-                if ($ThrowErrors) { throw }
-                $PSCmdlet.WriteError($_)
+                if ($throwErrors) { throw $_ }
             }
             finally {
                 Write-Host "Import RapidStart packages done. (Duration: $(New-TimeSpan -start $started -end (Get-Date)))"
@@ -206,7 +198,7 @@ function Import-Artifacts {
             $fontPaths = @($fontPaths | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique)
             if ($fontPaths) {
                 $fontFileExtensions = Get-FontFileExtensions
-                $items = @(Get-ChildItem -LiteralPath $fontPaths -Recurse -File -Depth $maxDepth -ErrorAction Stop |
+                $items = @(Get-ChildItem -LiteralPath $fontPaths -Recurse -File -Depth $maxDepth -ErrorAction $importErrorAction |
                     Where-Object { $_.Extension -in $fontFileExtensions })
             }
         }
@@ -215,15 +207,14 @@ function Import-Artifacts {
                 $started = Get-Date -Format "o"
                 Write-Host "Import $($items.Length) Fonts..."
                 # Import all Fonts
-                Import-Fonts -Path $items.FullName -NavServiceName $NavServiceName -ServerInstance $ServerInstance -Tenant $Tenant -telemetryClient $telemetryClient -ErrorAction $ErrorActionPreference
+                Import-Fonts -Path $items.FullName -NavServiceName $NavServiceName -ServerInstance $ServerInstance -Tenant $Tenant -telemetryClient $telemetryClient -ErrorAction $importErrorAction
 
                 $properties["files"] = ($items | ForEach-Object { $_.FullName } | ConvertTo-Json -ErrorAction SilentlyContinue)
                 Invoke-LogOperation -name "$OperationScope - Import Fonts" -started $started -telemetryClient $telemetryClient -properties $properties
             }
             catch {
                 Write-Host "Import Fonts Error: $($_.Exception.Message)" -f Red  | Out-String
-                if ($ThrowErrors) { throw }
-                $PSCmdlet.WriteError($_)
+                if ($throwErrors) { throw $_ }
             }
             finally {
                 Write-Host "Import Fonts done. (Duration: $(New-TimeSpan -start $started -end (Get-Date)))"

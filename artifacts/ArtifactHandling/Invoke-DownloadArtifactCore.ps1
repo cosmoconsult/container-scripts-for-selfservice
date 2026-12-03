@@ -337,10 +337,11 @@ function Invoke-DownloadArtifactCore {
 
                     if ($appImportScope -or $appImportSyncMode) {
                         # Store the Artifact Specific Import Scope Information
-                        $artifactJson = Get-ChildItem -LiteralPath "$folder" -Filter "artifact.json" -Recurse -ErrorAction SilentlyContinue |
+                        $metadataErrorAction = if ($ThrowOnError) { 'Stop' } else { 'SilentlyContinue' }
+                        $artifactJson = Get-ChildItem -LiteralPath "$folder" -Filter "artifact.json" -Recurse -ErrorAction $metadataErrorAction |
                             Select-Object -First 1 |
-                            Get-Content -ErrorAction SilentlyContinue |
-                            ConvertFrom-Json -ErrorAction SilentlyContinue
+                            Get-Content -ErrorAction $metadataErrorAction |
+                            ConvertFrom-Json -ErrorAction $metadataErrorAction
                         if (! $artifactJson) { $artifactJson = ConvertFrom-Json "{}" }
 
                         if($appImportSyncMode) {
@@ -354,8 +355,8 @@ function Invoke-DownloadArtifactCore {
                             $artifactJson.appImportScope = $appImportScope
                         }
                         $artifactJson |
-                            ConvertTo-Json -Depth 50 -ErrorAction SilentlyContinue |
-                            Set-Content -LiteralPath "$folder/artifact.json" -ErrorAction SilentlyContinue
+                            ConvertTo-Json -Depth 50 -ErrorAction $metadataErrorAction |
+                            Set-Content -LiteralPath "$folder/artifact.json" -ErrorAction $metadataErrorAction
                     }
 
                     New-ArtifactsLogEntry -Message "  Downloaded Files ($folder):"

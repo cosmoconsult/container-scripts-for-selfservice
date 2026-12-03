@@ -222,7 +222,8 @@ Describe 'Invoke-ArtifactsDeployment' {
         $global:artifactDeploymentSkipSharedFontImport | Should -BeFalse
     }
 
-    It 'uses ErrorAction Stop alone to fail deployment on import errors' {
+    It 'uses ThrowErrors and ErrorAction Stop to fail deployment on import errors' {
+        Mock Write-Host {}
         $global:artifactDeploymentImportError = 'App import failed'
         $artifacts = @(
             @{ name = 'first-app'; type = 'url'; target = 'app'; url = 'https://example.test/first.app' }
@@ -230,8 +231,9 @@ Describe 'Invoke-ArtifactsDeployment' {
 
         { Invoke-TestArtifactDeployment -Artifacts $artifacts } | Should -Throw '*App import failed*'
         $global:artifactDeploymentImportCalls | Should -Be 1
-        $global:artifactDeploymentThrowErrors | Should -BeFalse
+        $global:artifactDeploymentThrowErrors | Should -BeTrue
         $global:artifactDeploymentErrorAction | Should -Be ([System.Management.Automation.ActionPreference]::Stop)
+        Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { $Object -like '*Artifact deployment failed: App import failed*' }
     }
 
     It 'handles an empty JSON array without collapsing the empty result' {

@@ -96,6 +96,7 @@ try {
         -SyncMode $SyncMode `
         -ExcludeApps $false `
         -ImportFontsFromPath `
+        -ThrowErrors $true `
         -SkipSharedFontImport:(-not $importFonts) `
         -MaxDepth 5 `
         -ErrorAction Stop `
