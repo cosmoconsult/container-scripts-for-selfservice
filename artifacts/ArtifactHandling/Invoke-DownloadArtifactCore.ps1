@@ -50,7 +50,7 @@ function Invoke-DownloadArtifactCore {
         $tempArchive = "$([System.IO.Path]::GetTempFileName()).zip"
         $tempApp = "$([System.IO.Path]::GetTempFileName()).app"
 
-        $singleFileTargets = @{ rapidstart = ".rapidstart"; fob = ".fob"; dll = ".dll" }
+        $singleFileTargets = @{ rapidstart = ".rapidstart"; fob = ".fob"; dll = ".dll"; font = ".ttf"; fonts = ".ttf" }
         $fontFileExtensions = Get-FontFileExtensions
         $singleFileExtensions = @($singleFileTargets.Values) + $fontFileExtensions
 
