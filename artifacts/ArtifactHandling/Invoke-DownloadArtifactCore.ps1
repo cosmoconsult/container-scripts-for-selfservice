@@ -73,9 +73,11 @@ function Invoke-DownloadArtifactCore {
             $archive = [System.IO.Compression.ZipFile]::OpenRead($Path)
             try {
                 $destinationRoot = Join-Path ([System.IO.Path]::GetFullPath($DestinationPath)) ''
+                $pathComparison = if ([System.IO.Path]::DirectorySeparatorChar -eq '\') { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }
                 foreach ($entry in $archive.Entries) {
-                    $entryPath = [System.IO.Path]::GetFullPath((Join-Path $DestinationPath $entry.FullName))
-                    if (-not $entryPath.StartsWith($destinationRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $entryPath = if ([System.IO.Path]::IsPathRooted($entry.FullName)) { $entry.FullName } else { Join-Path $DestinationPath $entry.FullName }
+                    $entryPath = [System.IO.Path]::GetFullPath($entryPath)
+                    if (-not $entryPath.StartsWith($destinationRoot, $pathComparison)) {
                         throw "ZIP entry '$($entry.FullName)' is outside the destination directory"
                     }
                 }

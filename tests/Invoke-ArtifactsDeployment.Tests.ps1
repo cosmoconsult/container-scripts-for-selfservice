@@ -309,3 +309,101 @@ Describe 'Invoke-ArtifactsDeployment' {
         $global:artifactDeploymentImportCalls | Should -Be 1
     }
 }
+
+Describe 'Test-ArtifactArchive' {
+    BeforeAll {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $scriptPath = Join-Path $PSScriptRoot '../artifacts/ArtifactHandling/Invoke-DownloadArtifactCore.ps1'
+        $tokens = $null
+        $parseErrors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$parseErrors)
+        if ($parseErrors.Count) {
+            throw "Could not parse $scriptPath`: $parseErrors"
+        }
+        $validator = $ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Test-ArtifactArchive'
+        }, $true)
+        if (-not $validator) {
+            throw 'Test-ArtifactArchive not found'
+        }
+        . ([scriptblock]::Create($validator.Extent.Text))
+
+        function New-ArtifactArchiveFixture {
+            param ([string[]]$Entries)
+
+            $path = Join-Path $TestDrive "$([guid]::NewGuid()).zip"
+            $archive = [System.IO.Compression.ZipFile]::Open($path, [System.IO.Compression.ZipArchiveMode]::Create)
+            try {
+                foreach ($entry in $Entries) {
+                    $null = $archive.CreateEntry($entry)
+                }
+            }
+            finally {
+                $archive.Dispose()
+            }
+            $path
+        }
+    }
+
+    BeforeEach {
+        $destination = Join-Path $TestDrive 'destination'
+        $null = New-Item -ItemType Directory -Path $destination -Force
+    }
+
+    It 'accepts entries within the destination' {
+        $archive = New-ArtifactArchiveFixture -Entries @('folder/file.txt', 'folder/../other.txt')
+        { Test-ArtifactArchive -Path $archive -DestinationPath $destination } | Should -Not -Throw
+    }
+
+    It 'rejects relative traversal outside the destination' {
+        $archive = New-ArtifactArchiveFixture -Entries @('safe.txt', '../outside.txt')
+        { Test-ArtifactArchive -Path $archive -DestinationPath $destination } | Should -Throw '*outside the destination directory*'
+    }
+
+    It 'rejects paths that only share the destination prefix' {
+        $archive = New-ArtifactArchiveFixture -Entries '../destination-other/file.txt'
+        { Test-ArtifactArchive -Path $archive -DestinationPath $destination } | Should -Throw '*outside the destination directory*'
+    }
+
+    It 'rejects rooted paths outside the destination' {
+        $archive = New-ArtifactArchiveFixture -Entries (Join-Path $TestDrive 'outside.txt')
+        { Test-ArtifactArchive -Path $archive -DestinationPath $destination } | Should -Throw '*outside the destination directory*'
+    }
+
+    It 'accepts a rooted path inside the destination' {
+        $archive = New-ArtifactArchiveFixture -Entries (Join-Path $destination 'inside.txt')
+        { Test-ArtifactArchive -Path $archive -DestinationPath $destination } | Should -Not -Throw
+    }
+
+    It 'rejects Windows backslash traversal' -Skip:([System.IO.Path]::DirectorySeparatorChar -ne '\') {
+        $archive = New-ArtifactArchiveFixture -Entries '..\outside.txt'
+        { Test-ArtifactArchive -Path $archive -DestinationPath $destination } | Should -Throw '*outside the destination directory*'
+    }
+
+    It 'rejects a Windows drive-rooted path outside the destination' -Skip:([System.IO.Path]::DirectorySeparatorChar -ne '\') {
+        $outside = Join-Path ([System.IO.Path]::GetPathRoot($destination)) 'artifact-archive-outside.txt'
+        $archive = New-ArtifactArchiveFixture -Entries $outside
+        { Test-ArtifactArchive -Path $archive -DestinationPath $destination } | Should -Throw '*outside the destination directory*'
+    }
+
+    It 'rejects a Windows root-relative path outside the destination' -Skip:([System.IO.Path]::DirectorySeparatorChar -ne '\') {
+        $archive = New-ArtifactArchiveFixture -Entries '\artifact-archive-outside.txt'
+        { Test-ArtifactArchive -Path $archive -DestinationPath $destination } | Should -Throw '*outside the destination directory*'
+    }
+
+    It 'rejects Windows UNC paths outside the destination' -Skip:([System.IO.Path]::DirectorySeparatorChar -ne '\') {
+        $archive = New-ArtifactArchiveFixture -Entries '\\server\share\outside.txt'
+        { Test-ArtifactArchive -Path $archive -DestinationPath $destination } | Should -Throw '*outside the destination directory*'
+    }
+
+    It 'compares Windows paths without regard to case' -Skip:([System.IO.Path]::DirectorySeparatorChar -ne '\') {
+        $archive = New-ArtifactArchiveFixture -Entries (Join-Path $destination.ToUpperInvariant() 'inside.txt')
+        { Test-ArtifactArchive -Path $archive -DestinationPath $destination } | Should -Not -Throw
+    }
+
+    It 'compares non-Windows paths with regard to case' -Skip:([System.IO.Path]::DirectorySeparatorChar -eq '\') {
+        $archive = New-ArtifactArchiveFixture -Entries '../DESTINATION/outside.txt'
+        { Test-ArtifactArchive -Path $archive -DestinationPath $destination } | Should -Throw '*outside the destination directory*'
+    }
+}
