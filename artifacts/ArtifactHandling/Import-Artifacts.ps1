@@ -18,7 +18,7 @@ function Import-Artifacts {
         [ValidateSet("Add", "ForceSync")]
         [string]$SyncMode = "Add",
         [Parameter(Mandatory = $false)]
-        [ValidateSet("Global", "Tenant")]
+        [ValidateSet("Global", "Tenant", "Dev")]
         [string]$Scope = "Global",    
         [Parameter(Mandatory = $false)]
         [System.Object]$telemetryClient = $null,
@@ -28,11 +28,19 @@ function Import-Artifacts {
         [bool]$ExcludeApps = $true,
         [Parameter(Mandatory = $false)]
         [string]$AppExcludeExpr = $env:AppExcludeExpr,
-        [Parameter(Mandatory = $false)]
+        [string]$DevEndpointUrl = "",
+        [string]$DevEndpointUser = "",
+        [string]$DevEndpointPassword = "",
+        [switch]$SkipServiceRestartCheck,
+        [switch]$SkipSharedFontImport,
+        [switch]$ImportFontsFromPath,
+        [ValidateRange(1, [int]::MaxValue)]
+        [int]$MaxDepth = 4,
         [bool]$throwErrors = $false
     )
     
     begin {
+        $importErrorAction = if ($throwErrors) { 'Stop' } else { 'SilentlyContinue' }
         if (! $telemetryClient) {
             $telemetryClient = Get-TelemetryClient -ErrorAction SilentlyContinue
         }
@@ -41,12 +49,19 @@ function Import-Artifacts {
     }
     
     process {
-        $maxDepth = 4 # max recurse folder depth for searching Apps, FOBs, RIMs, ...
+        if (!$ExcludeApps) {
+            $AppExcludeExpr = ""
+        }
+        $appFiles = @()
+        if (Test-Path -LiteralPath $Path) {
+            Write-Host "Working on apps sorted by dependency"
+            $appFiles = @(Get-AppFilesSortedByDependencies -Path $Path -Depth $maxDepth -Filter '*.app' -ExcludeExpr $AppExcludeExpr -ErrorAction $importErrorAction)
+        }
         
         # Import FOBs
         $items = @()
         if (Test-Path -LiteralPath "$Path") {
-            $items = @() + (Get-ChildItem -LiteralPath "$Path" -Filter "*.fob" -Recurse -Depth $maxDepth -ErrorAction SilentlyContinue)
+            $items = @() + (Get-ChildItem -LiteralPath "$Path" -Filter "*.fob" -Recurse -Depth $maxDepth -ErrorAction $importErrorAction)
         }
         if ($items) {
             try {
@@ -54,16 +69,14 @@ function Import-Artifacts {
                 Write-Host "Import $($items.Length) FOBs..."
 
                 # Import all FOBs
-                $items | Import-FobArtifact -NavServiceName $NavServiceName -ServerInstance $ServerInstance -Tenant default -telemetryClient $telemetryClient -ErrorAction SilentlyContinue
+                $items | Import-FobArtifact -NavServiceName $NavServiceName -ServerInstance $ServerInstance -Tenant $Tenant -DatabaseServer $DatabaseServer -telemetryClient $telemetryClient -SkipServiceRestartCheck:$SkipServiceRestartCheck -ErrorAction $importErrorAction
 
                 $properties["files"] = ($items | ForEach-Object { $_.FullName } | ConvertTo-Json -ErrorAction SilentlyContinue)
                 Invoke-LogOperation -name "$OperationScope - Import FOBs" -started $started -telemetryClient $telemetryClient -properties $properties
             }
             catch {
                 Write-Host "Import FOBs Error: $($_.Exception.Message)" -f Red  | Out-String
-                if ($throwErrors) {
-                    throw $_
-                }
+                if ($throwErrors) { throw $_ }
             }
             finally {
                 Write-Host "Import FOBs done. (Duration: $(New-TimeSpan -start $started -end (Get-Date)))"
@@ -74,26 +87,13 @@ function Import-Artifacts {
         }
 
         # Publish apps
-        $items = @()
-        if (!$ExcludeApps) {
-            $AppExcludeExpr = ""
-        }
-        $params = @{
-            Depth       = $maxDepth
-            Filter      = "*.app"
-            ExcludeExpr = $AppExcludeExpr
-        }
-        if (Test-Path -LiteralPath "$Path") {
-            $params.Add("Path", "$Path")
-            Write-Host "Working on apps sorted by dependency"
-            $items = @() + (Get-AppFilesSortedByDependencies @params -ErrorAction SilentlyContinue)
-        }
+        $items = $appFiles
         if ($items) {
             try {
                 $started = Get-Date -Format "o"
                 Write-Host "Import $($items.Length) Apps..."
                 
-                Add-ArtifactsLog -message "Install Apps:$([System.Environment]::NewLine)$($items | Format-Table -AutoSize -Wrap:$false | Out-String -Width 1024)" -data $app
+                Add-ArtifactsLog -message "Install Apps:$([System.Environment]::NewLine)$($items | Format-Table -AutoSize -Wrap:$false | Out-String -Width 1024)"
 
                 # Figure out whether we are also importing the Application app, as that might indicate that we are importing a modified base app. If yes, try to
                 # identify the modified base app by looking at the dependencies 
@@ -117,7 +117,7 @@ function Import-Artifacts {
                     # Try to Find the App-Specific Import Scope stored during download in "artifact.json" (Global setup is used, when no app specific information are present in the parent folders)
                     $importScope = $Scope
                     $importSyncMode = $SyncMode
-                    if (Test-Path -Path $item.Path) {
+                    if (Test-Path -LiteralPath $item.Path) {
                         $artifactJson = Get-ArtifactJson -path $item.Path -ErrorAction SilentlyContinue
                         if ($artifactJson -and $artifactJson.appImportScope) {
                             $importScope = $artifactJson.appImportScope
@@ -129,7 +129,21 @@ function Import-Artifacts {
 
                     $IsModifiedBaseApp = $item.Publisher -eq "4PS B.V." -and $item.Name -eq $modifiedBaseAppName
                         
-                    @($item) | Import-AppArtifact -ServerInstance $ServerInstance -Tenant default -Scope $importScope -SyncMode $importSyncMode -telemetryClient $telemetryClient -ErrorAction SilentlyContinue -IsModifiedBaseApp:$IsModifiedBaseApp
+                    $importParameters = @{
+                        ServerInstance = $ServerInstance
+                        Tenant = $Tenant
+                        DatabaseServer = $DatabaseServer
+                        Scope = $importScope
+                        SyncMode = $importSyncMode
+                        telemetryClient = $telemetryClient
+                        ErrorAction = $importErrorAction
+                        IsModifiedBaseApp = $IsModifiedBaseApp
+                        DevEndpointUrl = $DevEndpointUrl
+                        DevEndpointUser = $DevEndpointUser
+                        DevEndpointPassword = $DevEndpointPassword
+                        SkipServiceRestartCheck = $SkipServiceRestartCheck
+                    }
+                    @($item) | Import-AppArtifact @importParameters
                 }                
 
                 $properties["files"] = ($items | ForEach-Object { $_.FullName } | ConvertTo-Json -ErrorAction SilentlyContinue)
@@ -137,9 +151,7 @@ function Import-Artifacts {
             }
             catch {
                 Write-Host "Import Apps Error: $($_.Exception.Message)" -f Red
-                if ($throwErrors) {
-                    throw $_
-                }
+                if ($throwErrors) { throw $_ }
             }
             finally {
                 Write-Host "Import Apps done. (Duration: $(New-TimeSpan -start $started -end (Get-Date)))"
@@ -152,7 +164,7 @@ function Import-Artifacts {
         # Import RapidStart packages
         $items = @()
         if (Test-Path -LiteralPath "$Path") {
-            $items = @() + (Get-ChildItem -LiteralPath "$Path" -Depth $maxDepth -Filter "*.rapidstart" -Recurse -ErrorAction SilentlyContinue)
+            $items = @() + (Get-ChildItem -LiteralPath "$Path" -Depth $maxDepth -Filter "*.rapidstart" -Recurse -ErrorAction $importErrorAction)
         }
         if ($items) {
             try {
@@ -160,16 +172,14 @@ function Import-Artifacts {
                 Write-Host "Import $($items.Length) RapidStart packages..."
 
                 # Import all RIMs
-                $items | Import-RIMArtifact -ServerInstance $ServerInstance -Tenant default -telemetryClient $telemetryClient -ErrorAction SilentlyContinue
+                $items | Import-RIMArtifact -ServerInstance $ServerInstance -Tenant $Tenant -telemetryClient $telemetryClient -SkipServiceRestartCheck:$SkipServiceRestartCheck -ErrorAction $importErrorAction
 
                 $properties["files"] = ($items | ForEach-Object { $_.FullName } | ConvertTo-Json -ErrorAction SilentlyContinue)
                 Invoke-LogOperation -name "$OperationScope - Import RapidStart Packages" -started $started -telemetryClient $telemetryClient -properties $properties
             }
             catch {
                 Write-Host "Import RapidStart packages Error: $($_.Exception.Message)" -f Red
-                if ($throwErrors) {
-                    throw $_
-                }
+                if ($throwErrors) { throw $_ }
             }
             finally {
                 Write-Host "Import RapidStart packages done. (Duration: $(New-TimeSpan -start $started -end (Get-Date)))"
@@ -181,24 +191,30 @@ function Import-Artifacts {
 
         # Import Fonts
         $items = @()
-        if ((-not $SkipFontImport) -and (Test-Path -LiteralPath "c:/fonts")) {
-            $items = @() + (Get-ChildItem -LiteralPath "c:/fonts" -Recurse -Depth $maxDepth -ErrorAction SilentlyContinue)
+        if (-not $SkipFontImport) {
+            $fontPaths = @()
+            if ($ImportFontsFromPath) { $fontPaths += $Path }
+            if (-not $SkipSharedFontImport) { $fontPaths += 'c:/fonts' }
+            $fontPaths = @($fontPaths | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique)
+            if ($fontPaths) {
+                $fontFileExtensions = Get-FontFileExtensions
+                $items = @(Get-ChildItem -LiteralPath $fontPaths -Recurse -File -Depth $maxDepth -ErrorAction $importErrorAction |
+                    Where-Object { $_.Extension -in $fontFileExtensions })
+            }
         }
         if ($items) {
             try {
                 $started = Get-Date -Format "o"
                 Write-Host "Import $($items.Length) Fonts..."
                 # Import all Fonts
-                Import-Fonts -NavServiceName $NavServiceName -Tenant default -telemetryClient $telemetryClient -ErrorAction SilentlyContinue
+                Import-Fonts -Path $items.FullName -NavServiceName $NavServiceName -ServerInstance $ServerInstance -Tenant $Tenant -telemetryClient $telemetryClient -ErrorAction $importErrorAction
 
                 $properties["files"] = ($items | ForEach-Object { $_.FullName } | ConvertTo-Json -ErrorAction SilentlyContinue)
                 Invoke-LogOperation -name "$OperationScope - Import Fonts" -started $started -telemetryClient $telemetryClient -properties $properties
             }
             catch {
                 Write-Host "Import Fonts Error: $($_.Exception.Message)" -f Red  | Out-String
-                if ($throwErrors) {
-                    throw $_
-                }
+                if ($throwErrors) { throw $_ }
             }
             finally {
                 Write-Host "Import Fonts done. (Duration: $(New-TimeSpan -start $started -end (Get-Date)))"
