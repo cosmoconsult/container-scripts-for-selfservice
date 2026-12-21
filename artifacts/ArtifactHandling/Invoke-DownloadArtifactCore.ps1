@@ -319,7 +319,7 @@ function Invoke-DownloadArtifactCore {
                             Test-ArtifactArchive -Path $archive -DestinationPath $folder
                         }
                         New-ArtifactsLogEntry -Message "Extract Artifact $name$versionStr to $($folder)..."
-                        Expand-Archive -LiteralPath "$archive" -DestinationPath "$folder" -Force
+                        Expand-Archive -Path "$archive" -DestinationPath "$folder" -Force
                         if ($cosmoArtifactType.Count -gt 0) {
                             New-ArtifactsLogEntry -Message "Artifact has type selection: $([string]::Join(",", $cosmoArtifactType))"
                             $subfolders = Get-ChildItem -Path "$folder" -Directory
@@ -334,7 +334,7 @@ function Invoke-DownloadArtifactCore {
                     else {
                         New-ArtifactsLogEntry -Message "Copy Artifact '$sourceUri' ($name$versionStr) to $($folder)..."
                         New-Item -ItemType Directory -Path "$folder" -ErrorAction SilentlyContinue -Force | Out-Null
-                        Copy-Item -LiteralPath "$sourceUri" -Destination "$folder" -Recurse -Force
+                        Copy-Item -Path "$sourceUri" -Destination "$folder" -Recurse -Force
                     }
 
                     if ($appImportScope -or $appImportSyncMode) {
