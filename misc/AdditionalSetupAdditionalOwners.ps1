@@ -46,14 +46,14 @@ foreach ($account in $accounts) {
         $matchingUsers = @($users | Where-Object { $_.AuthenticationEmail -ieq $account })
     }
     if ($matchingUsers.Count -gt 1) {
-        Write-Error "Multiple Business Central users match account '$account'. Resolve the ambiguity before continuing." -ErrorAction Stop
+        Write-Warning "Multiple Business Central users match account '$account'. Resolve the ambiguity before continuing."
     }
     $BcUser = $matchingUsers | Select-Object -First 1
     $wasAlreadyEnabled = $false
     if ($BcUser) {
         $userNameToSet = $BcUser.UserName
         if ([string]::IsNullOrWhiteSpace($userNameToSet)) {
-            Write-Error "The Business Central user matching '$account' has no user name." -ErrorAction Stop
+            Write-Warning "The Business Central user matching '$account' has no user name."
         }
         if ($BcUser.State -eq "Disabled") {
             '  User {0} already exists in the database, but is disabled.' -f $userNameToSet | Write-Host
@@ -78,7 +78,7 @@ foreach ($account in $accounts) {
         }
     } else {
         if (-not $navuserpasswordAuth -and @($users | Where-Object { $_.UserName -ieq $userNameToSet }).Count -gt 0) {
-            Write-Error "Business Central user '$userNameToSet' exists with a different authentication email. Resolve the identity conflict before continuing." -ErrorAction Stop
+            Write-Warning "Business Central user '$userNameToSet' exists with a different authentication email. Resolve the identity conflict before continuing."
         }
         if ($navuserpasswordAuth) {
             New-NavServerUser `
@@ -117,7 +117,7 @@ foreach ($account in $accounts) {
         if(-not $BcUser){
             $BcUser = Get-NAVServerUser -ServerInstance $ServerInstance -tenant $tenantId -UserName $userNameToSet -ErrorAction Stop
             if (-not $BcUser) {
-                Write-Error "Could not retrieve newly created Business Central user '$userNameToSet'." -ErrorAction Stop
+                Write-Warning "Could not retrieve newly created Business Central user '$userNameToSet'." -ErrorAction Stop
             }
         }
         Invoke-AssignPremiumPlanToUser -Tenant $tenantId -BcUser $BcUser
